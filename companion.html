@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>חבר AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="חבר AI">
+<meta name="color-scheme" content="light dark">
+<style>
+:root{
+  --bg:#EEF1F4; --surface:#FFFFFF; --text:#1B2430; --muted:#657386;
+  --accent:#2B5C8A; --on-accent:#FFFFFF; --line:#D9DFE6; --err:#B3261E;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#12171D; --surface:#1C242E; --text:#E6EBF0; --muted:#8FA0B3;
+    --accent:#7FB0E0; --on-accent:#10202F; --line:#2B3541; --err:#F2938D;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:var(--bg); color:var(--text);
+  font:16px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;
+  display:flex; flex-direction:column;
+  padding-top:env(safe-area-inset-top,0px);
+}
+header{
+  display:flex; align-items:center; justify-content:space-between;
+  padding:12px 16px; border-bottom:1px solid var(--line); background:var(--surface);
+}
+header h1{font-size:18px;margin:0;font-weight:650}
+button{font:inherit;cursor:pointer}
+.icon-btn{background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:6px 12px}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+.me{align-self:flex-start;background:var(--accent);color:var(--on-accent);border-end-start-radius:4px}
+.ai{align-self:flex-end;background:var(--surface);border:1px solid var(--line);border-end-end-radius:4px}
+.err{align-self:center;color:var(--err);font-size:14px;text-align:center}
+.hint{margin:auto;text-align:center;color:var(--muted);max-width:280px}
+form{
+  display:flex;gap:8px;padding:10px 12px;background:var(--surface);
+  border-top:1px solid var(--line);
+  padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
+}
+textarea{
+  flex:1;resize:none;max-height:120px;border:1px solid var(--line);border-radius:14px;
+  padding:10px 12px;font:inherit;background:var(--bg);color:var(--text)
+}
+#send{background:var(--accent);color:var(--on-accent);border:0;border-radius:14px;padding:0 18px;font-weight:650}
+#send:disabled{opacity:.5}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+dialog{
+  background:var(--surface);color:var(--text);border:1px solid var(--line);
+  border-radius:16px;padding:20px;width:min(92vw,420px)
+}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 12px;font-size:18px}
+label{display:block;margin:12px 0 4px;font-size:14px;color:var(--muted)}
+input{
+  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
+  font:inherit;background:var(--bg);color:var(--text);direction:ltr;text-align:left
+}
+.row{display:flex;gap:8px;margin-top:18px}
+.row button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text)}
+.row .primary{background:var(--accent);color:var(--on-accent);border:0;font-weight:650}
+</style>
+</head>
+<body>
+<header>
+  <h1>חבר AI</h1>
+  <button class="icon-btn" id="openSettings" type="button">הגדרות</button>
+</header>
+
+<div id="log" aria-live="polite"></div>
+
+<form id="form">
+  <textarea id="input" rows="1" dir="auto" placeholder="כתוב הודעה…"></textarea>
+  <button id="send" type="submit">שלח</button>
+</form>
+
+<dialog id="settings">
+  <h2>חיבור לשרת</h2>
+  <label for="url">כתובת הפונקציה</label>
+  <input id="url" placeholder="https://xxxx.supabase.co/functions/v1/chat" autocomplete="off">
+  <label for="secret">סיסמת האפליקציה (APP_SECRET)</label>
+  <input id="secret" type="password" autocomplete="off">
+  <div class="row">
+    <button type="button" id="clearChat">נקה שיחה</button>
+    <button type="button" class="primary" id="save">שמור</button>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var log = document.getElementById('log');
+  var form = document.getElementById('form');
+  var input = document.getElementById('input');
+  var send = document.getElementById('send');
+  var dlg = document.getElementById('settings');
+  var urlEl = document.getElementById('url');
+  var secretEl = document.getElementById('secret');
+  var history = [];
+
+  function load(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+  function store(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+
+  try{ history = JSON.parse(load('chat_history') || '[]'); }catch(e){ history = []; }
+
+  function add(cls, text){
+    var d = document.createElement('div');
+    d.className = 'msg ' + cls;
+    d.dir = 'auto';
+    d.textContent = text;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+    return d;
+  }
+  function note(text, cls){
+    var d = document.createElement('div');
+    d.className = cls;
+    d.textContent = text;
+    log.appendChild(d);
+    log.scrollTop = log.scrollHeight;
+    return d;
+  }
+  function render(){
+    log.textContent = '';
+    if(!history.length){
+      note('כתוב הודעה כדי להתחיל. למשל: "מה יש לי ביומן מחר?"', 'hint');
+      return;
+    }
+    history.forEach(function(m){ add(m.role === 'user' ? 'me' : 'ai', m.text); });
+  }
+  function save(){ store('chat_history', JSON.stringify(history.slice(-40))); }
+
+  document.getElementById('openSettings').onclick = function(){
+    urlEl.value = load('fn_url');
+    secretEl.value = load('fn_secret');
+    dlg.showModal();
+  };
+  document.getElementById('save').onclick = function(){
+    store('fn_url', urlEl.value.trim());
+    store('fn_secret', secretEl.value.trim());
+    dlg.close();
+  };
+  document.getElementById('clearChat').onclick = function(){
+    history = []; save(); render(); dlg.close();
+  };
+
+  input.addEventListener('input', function(){
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+
+  form.addEventListener('submit', async function(e){
+    e.preventDefault();
+    var text = input.value.trim();
+    if(!text) return;
+    var url = load('fn_url'), secret = load('fn_secret');
+    if(!url || !secret){ dlg.showModal(); urlEl.value = url; secretEl.value = secret; return; }
+
+    if(history.length === 0) log.textContent = '';
+    history.push({role:'user', text:text});
+    add('me', text);
+    input.value = ''; input.style.height = 'auto';
+    send.disabled = true;
+    var wait = add('ai', '…');
+
+    try{
+      var res = await fetch(url, {
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-app-secret':secret},
+        body: JSON.stringify({
+          messages: history.slice(-20),
+          now: new Date().toISOString(),
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone
+        })
+      });
+      var data = await res.json();
+      wait.remove();
+      if(!res.ok || data.error){
+        var msg = res.status === 401
+          ? 'הסיסמה שגויה. בדוק בהגדרות שהיא זהה ל-APP_SECRET.'
+          : 'שגיאה מהשרת: ' + (data.error || res.status);
+        note(msg, 'err');
+      } else {
+        history.push({role:'assistant', text:data.reply});
+        add('ai', data.reply);
+      }
+    }catch(err){
+      wait.remove();
+      note('לא הצלחתי להתחבר לשרת. בדוק את הכתובת בהגדרות ואת החיבור לאינטרנט.', 'err');
+    }
+    save();
+    send.disabled = false;
+    input.focus();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
