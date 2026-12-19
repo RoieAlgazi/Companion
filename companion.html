@@ -8,77 +8,92 @@
 <meta name="apple-mobile-web-app-title" content="חבר AI">
 <meta name="color-scheme" content="light dark">
 <style>
-:root{
-  --bg:#EEF1F4; --surface:#FFFFFF; --text:#1B2430; --muted:#657386;
-  --accent:#2B5C8A; --on-accent:#FFFFFF; --line:#D9DFE6; --err:#B3261E;
-}
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#12171D; --surface:#1C242E; --text:#E6EBF0; --muted:#8FA0B3;
-    --accent:#7FB0E0; --on-accent:#10202F; --line:#2B3541; --err:#F2938D;
-  }
-}
+:root{--bg:#EEF1F4;--surface:#FFFFFF;--text:#1B2430;--muted:#657386;--accent:#2B5C8A;--on-accent:#FFFFFF;--line:#D9DFE6;--err:#B3261E;--pos:#1F7A4D}
+@media (prefers-color-scheme: dark){:root{--bg:#12171D;--surface:#1C242E;--text:#E6EBF0;--muted:#8FA0B3;--accent:#7FB0E0;--on-accent:#10202F;--line:#2B3541;--err:#F2938D;--pos:#6FCF97}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{height:100%;margin:0}
-body{
-  background:var(--bg); color:var(--text);
-  font:16px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;
-  display:flex; flex-direction:column;
-  padding-top:env(safe-area-inset-top,0px);
-}
-header{
-  display:flex; align-items:center; justify-content:space-between;
-  padding:12px 16px; border-bottom:1px solid var(--line); background:var(--surface);
-}
+body{background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,"Segoe UI",Arial,sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--surface)}
 header h1{font-size:18px;margin:0;font-weight:650}
-button{font:inherit;cursor:pointer}
-.icon-btn{background:none;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:6px 12px}
-#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+button{font:inherit;cursor:pointer;color:inherit}
+.icon-btn{background:none;border:1px solid var(--line);border-radius:10px;padding:6px 12px}
+.view{flex:1;min-height:0;display:flex;flex-direction:column}
+.scroll{flex:1;overflow-y:auto;padding:16px}
+nav{display:flex;background:var(--surface);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;border:0;padding:12px 0;color:var(--muted);font-weight:600}
+nav button[aria-selected="true"]{color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+#log{display:flex;flex-direction:column;gap:10px}
 .msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
 .me{align-self:flex-start;background:var(--accent);color:var(--on-accent);border-end-start-radius:4px}
 .ai{align-self:flex-end;background:var(--surface);border:1px solid var(--line);border-end-end-radius:4px}
-.err{align-self:center;color:var(--err);font-size:14px;text-align:center}
-.hint{margin:auto;text-align:center;color:var(--muted);max-width:280px}
-form{
-  display:flex;gap:8px;padding:10px 12px;background:var(--surface);
-  border-top:1px solid var(--line);
-  padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));
-}
-textarea{
-  flex:1;resize:none;max-height:120px;border:1px solid var(--line);border-radius:14px;
-  padding:10px 12px;font:inherit;background:var(--bg);color:var(--text)
-}
+.err{align-self:center;color:var(--err);font-size:14px;text-align:center;margin:8px 0}
+.hint{margin:24px auto;text-align:center;color:var(--muted);max-width:280px}
+form{display:flex;gap:8px;padding:10px 12px;background:var(--surface);border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;max-height:120px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;font:inherit;background:var(--bg);color:var(--text)}
 #send{background:var(--accent);color:var(--on-accent);border:0;border-radius:14px;padding:0 18px;font-weight:650}
 #send:disabled{opacity:.5}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-dialog{
-  background:var(--surface);color:var(--text);border:1px solid var(--line);
-  border-radius:16px;padding:20px;width:min(92vw,420px)
-}
+.bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar h2{margin:0;font-size:20px}
+.bar button{background:none;border:1px solid var(--line);border-radius:10px;width:40px;height:36px;font-size:18px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.wd{color:var(--muted);font-size:13px;padding:4px 0}
+.day{background:none;border:0;border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:16px;position:relative}
+.day.today{background:var(--accent);color:var(--on-accent);font-weight:700}
+.day.sel{box-shadow:inset 0 0 0 2px var(--accent)}
+.day i{width:5px;height:5px;border-radius:50%;background:var(--accent);position:absolute;bottom:5px}
+.day.today i{background:var(--on-accent)}
+.sub{margin:20px 0 8px;font-size:15px;color:var(--muted);font-weight:600}
+.item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px;display:flex;justify-content:space-between;gap:12px}
+.item small{color:var(--muted);display:block}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.big{font-size:34px;font-weight:700;margin:4px 0 0}
+.pos{color:var(--pos)}.neg{color:var(--err)}
+.empty{color:var(--muted);padding:8px 0}
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:20px;width:min(92vw,420px)}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0 0 12px;font-size:18px}
 label{display:block;margin:12px 0 4px;font-size:14px;color:var(--muted)}
-input{
-  width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;
-  font:inherit;background:var(--bg);color:var(--text);direction:ltr;text-align:left
-}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--bg);color:var(--text);direction:ltr;text-align:left}
 .row{display:flex;gap:8px;margin-top:18px}
-.row button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--text)}
+.row button{flex:1;padding:10px;border-radius:10px;border:1px solid var(--line);background:none}
 .row .primary{background:var(--accent);color:var(--on-accent);border:0;font-weight:650}
 </style>
 </head>
 <body>
-<header>
-  <h1>חבר AI</h1>
-  <button class="icon-btn" id="openSettings" type="button">הגדרות</button>
-</header>
+<header><h1>חבר AI</h1><button class="icon-btn" id="openSettings" type="button">הגדרות</button></header>
 
-<div id="log" aria-live="polite"></div>
+<section class="view" id="v-chat">
+  <div class="scroll" id="scrollChat"><div id="log" aria-live="polite"></div></div>
+  <form id="form">
+    <textarea id="input" rows="1" dir="auto" placeholder="כתוב הודעה…"></textarea>
+    <button id="send" type="submit">שלח</button>
+  </form>
+</section>
 
-<form id="form">
-  <textarea id="input" rows="1" dir="auto" placeholder="כתוב הודעה…"></textarea>
-  <button id="send" type="submit">שלח</button>
-</form>
+<section class="view" id="v-cal" hidden>
+  <div class="scroll">
+    <div class="bar">
+      <button id="nextM" aria-label="חודש הבא">›</button>
+      <h2 id="calTitle"></h2>
+      <button id="prevM" aria-label="חודש קודם">‹</button>
+    </div>
+    <div class="grid" id="calGrid"></div>
+    <div class="sub" id="selTitle"></div>
+    <div id="dayList"></div>
+  </div>
+</section>
+
+<section class="view" id="v-exp" hidden>
+  <iframe id="expFrame" title="הוצאות" style="flex:1;min-height:0;width:100%;border:0;background:transparent"></iframe>
+</section>
+
+<nav role="tablist">
+  <button role="tab" data-tab="chat" aria-selected="true">שיחה</button>
+  <button role="tab" data-tab="cal" aria-selected="false">יומן</button>
+  <button role="tab" data-tab="exp" aria-selected="false">הוצאות</button>
+</nav>
 
 <dialog id="settings">
   <h2>חיבור לשרת</h2>
@@ -94,111 +109,148 @@ input{
 
 <script>
 (function(){
-  var log = document.getElementById('log');
-  var form = document.getElementById('form');
-  var input = document.getElementById('input');
-  var send = document.getElementById('send');
-  var dlg = document.getElementById('settings');
-  var urlEl = document.getElementById('url');
-  var secretEl = document.getElementById('secret');
-  var history = [];
+  var $ = function(id){ return document.getElementById(id); };
+  var log=$('log'), form=$('form'), input=$('input'), send=$('send'), dlg=$('settings');
+  var urlEl=$('url'), secretEl=$('secret');
+  var history=[], dirty={cal:true,exp:true}, tab='chat';
+  var cal=new Date(), sel=new Date(), expM=new Date(), events=[];
 
-  function load(k){ try{ return localStorage.getItem(k) || ''; }catch(e){ return ''; } }
+  function load(k){ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }
   function store(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }
+  try{ history=JSON.parse(load('chat_history')||'[]'); }catch(e){ history=[]; }
+  function pad(n){ return (n<10?'0':'')+n; }
+  function ymd(d){ return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()); }
+  function fmt(n){ return Number(n).toLocaleString('he-IL',{maximumFractionDigits:2}); }
+  function hm(iso){ return new Date(iso).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',hour12:false}); }
+  function el(tag,cls,text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
 
-  try{ history = JSON.parse(load('chat_history') || '[]'); }catch(e){ history = []; }
-
-  function add(cls, text){
-    var d = document.createElement('div');
-    d.className = 'msg ' + cls;
-    d.dir = 'auto';
-    d.textContent = text;
-    log.appendChild(d);
-    log.scrollTop = log.scrollHeight;
-    return d;
+  async function api(body){
+    var url=load('fn_url'), secret=load('fn_secret');
+    if(!url||!secret) throw new Error('הגדר כתובת וסיסמה בהגדרות.');
+    var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(body)});
+    var data=await res.json();
+    if(!res.ok||data.error) throw new Error(res.status===401?'הסיסמה שגויה.':String(data.error||res.status));
+    return data;
   }
-  function note(text, cls){
-    var d = document.createElement('div');
-    d.className = cls;
-    d.textContent = text;
-    log.appendChild(d);
-    log.scrollTop = log.scrollHeight;
-    return d;
+
+  /* ---------- tabs ---------- */
+  function show(t){
+    tab=t;
+    ['chat','cal','exp'].forEach(function(k){ $('v-'+k).hidden=(k!==t); });
+    document.querySelectorAll('nav button').forEach(function(b){ b.setAttribute('aria-selected',b.dataset.tab===t); });
+    if(t==='cal'&&dirty.cal) loadCal();
+    if(t==='exp'&&dirty.exp) loadExp();
+    if(t==='chat') $('scrollChat').scrollTop=$('scrollChat').scrollHeight;
   }
-  function render(){
-    log.textContent = '';
-    if(!history.length){
-      note('כתוב הודעה כדי להתחיל. למשל: "מה יש לי ביומן מחר?"', 'hint');
-      return;
-    }
-    history.forEach(function(m){ add(m.role === 'user' ? 'me' : 'ai', m.text); });
+  document.querySelectorAll('nav button').forEach(function(b){ b.onclick=function(){ show(b.dataset.tab); }; });
+
+  /* ---------- settings ---------- */
+  $('openSettings').onclick=function(){ urlEl.value=load('fn_url'); secretEl.value=load('fn_secret'); dlg.showModal(); };
+  $('save').onclick=function(){ store('fn_url',urlEl.value.trim()); store('fn_secret',secretEl.value.trim()); dirty={cal:true,exp:true}; dlg.close(); };
+  $('clearChat').onclick=function(){ history=[]; saveH(); renderChat(); dlg.close(); };
+
+  /* ---------- chat ---------- */
+  function saveH(){ store('chat_history',JSON.stringify(history.slice(-40))); }
+  function addMsg(cls,text){ var d=el('div','msg '+cls,text); d.dir='auto'; log.appendChild(d); $('scrollChat').scrollTop=$('scrollChat').scrollHeight; return d; }
+  function note(text,cls){ var d=el('div',cls,text); log.appendChild(d); $('scrollChat').scrollTop=$('scrollChat').scrollHeight; return d; }
+  function renderChat(){
+    log.textContent='';
+    if(!history.length){ note('כתוב הודעה כדי להתחיל. למשל: "מה יש לי ביומן מחר?"','hint'); return; }
+    history.forEach(function(m){ addMsg(m.role==='user'?'me':'ai',m.text); });
   }
-  function save(){ store('chat_history', JSON.stringify(history.slice(-40))); }
-
-  document.getElementById('openSettings').onclick = function(){
-    urlEl.value = load('fn_url');
-    secretEl.value = load('fn_secret');
-    dlg.showModal();
-  };
-  document.getElementById('save').onclick = function(){
-    store('fn_url', urlEl.value.trim());
-    store('fn_secret', secretEl.value.trim());
-    dlg.close();
-  };
-  document.getElementById('clearChat').onclick = function(){
-    history = []; save(); render(); dlg.close();
-  };
-
-  input.addEventListener('input', function(){
-    input.style.height = 'auto';
-    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
-  });
-
-  form.addEventListener('submit', async function(e){
+  input.addEventListener('input',function(){ input.style.height='auto'; input.style.height=Math.min(input.scrollHeight,120)+'px'; });
+  form.addEventListener('submit',async function(e){
     e.preventDefault();
-    var text = input.value.trim();
-    if(!text) return;
-    var url = load('fn_url'), secret = load('fn_secret');
-    if(!url || !secret){ dlg.showModal(); urlEl.value = url; secretEl.value = secret; return; }
-
-    if(history.length === 0) log.textContent = '';
-    history.push({role:'user', text:text});
-    add('me', text);
-    input.value = ''; input.style.height = 'auto';
-    send.disabled = true;
-    var wait = add('ai', '…');
-
+    var text=input.value.trim(); if(!text) return;
+    if(!load('fn_url')||!load('fn_secret')){ urlEl.value=load('fn_url'); secretEl.value=load('fn_secret'); dlg.showModal(); return; }
+    if(!history.length) log.textContent='';
+    history.push({role:'user',text:text}); addMsg('me',text);
+    input.value=''; input.style.height='auto'; send.disabled=true;
+    var wait=addMsg('ai','…');
     try{
-      var res = await fetch(url, {
-        method:'POST',
-        headers:{'Content-Type':'application/json','x-app-secret':secret},
-        body: JSON.stringify({
-          messages: history.slice(-20),
-          now: new Date().toISOString(),
-          tz: Intl.DateTimeFormat().resolvedOptions().timeZone
-        })
-      });
-      var data = await res.json();
+      var data=await api({messages:history.slice(-20),now:new Date().toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
       wait.remove();
-      if(!res.ok || data.error){
-        var msg = res.status === 401
-          ? 'הסיסמה שגויה. בדוק בהגדרות שהיא זהה ל-APP_SECRET.'
-          : 'שגיאה מהשרת: ' + (data.error || res.status);
-        note(msg, 'err');
-      } else {
-        history.push({role:'assistant', text:data.reply});
-        add('ai', data.reply);
-      }
+      history.push({role:'assistant',text:data.reply}); addMsg('ai',data.reply);
+      dirty={cal:true,exp:true};
     }catch(err){
       wait.remove();
-      note('לא הצלחתי להתחבר לשרת. בדוק את הכתובת בהגדרות ואת החיבור לאינטרנט.', 'err');
+      note(err.message==='Failed to fetch'?'לא הצלחתי להתחבר לשרת. בדוק את הכתובת ואת החיבור.':'שגיאה: '+err.message,'err');
     }
-    save();
-    send.disabled = false;
-    input.focus();
+    saveH(); send.disabled=false; input.focus();
   });
 
-  render();
+  /* ---------- calendar ---------- */
+  async function loadCal(){
+    var y=cal.getFullYear(), m=cal.getMonth();
+    try{
+      var r=await api({action:'list',kind:'events',from:new Date(y,m,1).toISOString(),to:new Date(y,m+1,1).toISOString()});
+      events=r.events||[]; dirty.cal=false;
+    }catch(err){ events=[]; $('dayList').textContent=''; $('dayList').appendChild(el('div','err','שגיאה: '+err.message)); }
+    drawCal();
+  }
+  function drawCal(){
+    var y=cal.getFullYear(), m=cal.getMonth(), grid=$('calGrid');
+    $('calTitle').textContent=cal.toLocaleDateString('he-IL',{month:'long',year:'numeric'});
+    grid.textContent='';
+    ['א','ב','ג','ד','ה','ו','ש'].forEach(function(w){ grid.appendChild(el('div','wd',w)); });
+    var first=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate();
+    var has={}; events.forEach(function(ev){ has[ymd(new Date(ev.start_at))]=true; });
+    for(var i=0;i<first;i++) grid.appendChild(el('div'));
+    var todayKey=ymd(new Date()), selKey=ymd(sel);
+    for(var d=1; d<=days; d++){
+      var key=y+'-'+pad(m+1)+'-'+pad(d);
+      var b=el('button','day'+(key===todayKey?' today':'')+(key===selKey?' sel':''),String(d));
+      b.type='button';
+      if(has[key]) b.appendChild(el('i'));
+      (function(day){ b.onclick=function(){ sel=new Date(y,m,day); drawCal(); }; })(d);
+      grid.appendChild(b);
+    }
+    var list=$('dayList'); list.textContent='';
+    $('selTitle').textContent=sel.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'});
+    var todays=events.filter(function(ev){ return ymd(new Date(ev.start_at))===selKey; });
+    if(!todays.length){ list.appendChild(el('div','empty','אין אירועים ביום הזה.')); return; }
+    todays.forEach(function(ev){
+      var it=el('div','item'), left=el('div');
+      left.appendChild(el('div','',ev.title));
+      if(ev.location) left.appendChild(el('small','',ev.location));
+      it.appendChild(left);
+      it.appendChild(el('div','num',hm(ev.start_at)+(ev.end_at?'–'+hm(ev.end_at):'')));
+      list.appendChild(it);
+    });
+  }
+  $('prevM').onclick=function(){ cal=new Date(cal.getFullYear(),cal.getMonth()-1,1); sel=new Date(cal); loadCal(); };
+  $('nextM').onclick=function(){ cal=new Date(cal.getFullYear(),cal.getMonth()+1,1); sel=new Date(cal); loadCal(); };
+
+  /* ---------- expenses: the existing expenses app, embedded and synced to the server ---------- */
+  var EK='expenses-app-v1', ver=0, chain=Promise.resolve(), pushT=null, frame=$('expFrame');
+  function openFrame(){ frame.removeAttribute('srcdoc'); frame.src='expenses.html?t='+Date.now(); }
+  async function loadExp(){
+    try{
+      var r=await api({action:'state_get'});
+      ver=r.version||0;
+      if(r.state){ store(EK,JSON.stringify(r.state)); }
+      else if(load(EK)){ await push(load(EK)); }
+      dirty.exp=false;
+      openFrame();
+    }catch(err){
+      frame.srcdoc='<p dir="rtl" style="font:16px sans-serif;padding:20px;color:#b3261e">שגיאה בטעינת ההוצאות: '+String(err.message).replace(/[<>&]/g,'')+'</p>';
+    }
+  }
+  async function push(raw){
+    try{
+      var r=await api({action:'state_set',state:JSON.parse(raw),version:ver});
+      if(r.conflict){ ver=r.version||0; if(r.state){ store(EK,JSON.stringify(r.state)); openFrame(); } }
+      else ver=r.version;
+    }catch(e){}
+  }
+  window.addEventListener('storage',function(e){
+    if(e.key!==EK||!e.newValue) return;
+    var raw=e.newValue;
+    clearTimeout(pushT);
+    pushT=setTimeout(function(){ chain=chain.then(function(){ return push(raw); }); },500);
+  });
+
+  renderChat();
 })();
 </script>
 </body>
