@@ -19,7 +19,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .ic svg,button>svg{width:22px;height:22px}
 :focus-visible{outline:2px solid var(--pu);outline-offset:2px}
 .glass{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--sh);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
-.round{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
+.round:disabled{opacity:.38;pointer-events:none}.round{transition:opacity .2s;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
 .view{position:fixed;inset:0;padding-top:env(safe-area-inset-top,0px);display:none;flex-direction:column}
 .view.on{display:flex}
 .top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;direction:ltr}
@@ -153,7 +153,7 @@ input.ltr{direction:ltr;text-align:left}
 
 <section class="view" id="v-cal">
   <div class="top">
-    <button class="round glass" id="today" data-i="home" aria-label="היום"></button>
+    <button class="round glass" id="today" data-i="today" aria-label="חזרה להיום"></button>
     <div class="seg glass" id="seg"><button data-m="month">חודש</button><button data-m="week" class="on">שבוע</button><button data-m="day">יום</button></div>
     <button class="round glass" id="addEv" data-i="plus" aria-label="הוסף אירוע"></button>
   </div>
@@ -220,6 +220,7 @@ user:'<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7
 kb:'<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>',
 mic:'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
 wave:'<path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/>',
+today:'<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><circle cx="12" cy="15" r="2.2" fill="currentColor" stroke="none"/>',
 home:'<path d="M12 3.2 3.5 10.5V20a1 1 0 0 0 1 1H9v-6h6v6h4.5a1 1 0 0 0 1-1v-9.5z"/>',
 cal:'<path d="M8 2v4M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/>',
 wallet:'<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
@@ -350,7 +351,7 @@ function dayCard(d){
     r.onclick=function(){openEv(e)};box.appendChild(r)});
   c.appendChild(box);return c;
 }
-function drawCal(){
+function drawCal(){updToday();
   var b=$('calBody');b.textContent='';$('rt').textContent=title();
   if(mode2==='day'){b.appendChild(dayCard(sod(anchor)));return}
   if(mode2==='week'){var s=rng()[0];for(var i=0;i<7;i++)b.appendChild(dayCard(addD(s,i)));return}
@@ -367,6 +368,7 @@ document.querySelectorAll('#seg button').forEach(function(x){x.onclick=function(
 function shift(n){var a=anchor;anchor=mode2==='month'?new Date(a.getFullYear(),a.getMonth()+n,1):addD(a,n*(mode2==='week'?7:1));loadCal()}
 $('prev').onclick=function(){shift(-1)};$('next').onclick=function(){shift(1)};
 $('today').onclick=function(){anchor=new Date();loadCal()};
+function updToday(){var r=rng(),n=new Date();$('today').disabled=(n>=r[0]&&n<r[1])}
 
 /* manual add / edit / delete */
 function openEv(ev){
