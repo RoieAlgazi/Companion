@@ -484,7 +484,7 @@ function drawI(ms){var t=ms/1000,k=cv.width/VW;cx.setTransform(1,0,0,1,0,0);cx.c
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,last=0;
 function loop(ts){requestAnimationFrame(loop);if(!document.hidden&&ts-last>33){last=ts;draw(ts)}}
 setTimeout(function(){if(DBG.length||!ready)report()},3000);
-if(reduce){setTimeout(function(){draw(0)},400)}else requestAnimationFrame(loop);
+requestAnimationFrame(loop);
 }catch(e){var d=document.createElement('div');d.style.cssText='position:fixed;top:60px;left:8px;right:8px;z-index:99;font:11px monospace;color:#b3261e;direction:ltr;background:#fff8';d.textContent='orb init: '+e.message;document.body.appendChild(d)}
 })();
 </script>
