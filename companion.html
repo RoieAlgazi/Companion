@@ -2,11 +2,13 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>חבר AI</title>
+<title>Venus</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="חבר AI">
+<meta name="apple-mobile-web-app-title" content="Venus">
 <meta name="theme-color" content="#e6e4fa">
+<link rel="apple-touch-icon" href="icon-venus.png">
+<link rel="icon" type="image/png" href="icon-venus.png">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#17143a;--mu:#6d6a93;--pu:#6d4cf0;--pu2:#8f74ff;--glass:rgba(255,255,255,.52);--edge:rgba(255,255,255,.92);--sh:0 14px 34px -16px rgba(88,64,200,.38);color-scheme:light}
@@ -149,6 +151,7 @@ body.intro #hero,body.intro #v-chat,body.intro .stage{overflow:visible}
 #cvs .lbl{position:absolute;left:0;right:0;top:56%;text-align:center;font-size:28px;font-weight:700}
 #cvs .sub{position:absolute;left:8%;right:8%;top:63%;text-align:center;font-size:16px;opacity:.8;line-height:1.45;max-height:22dvh;overflow:hidden}
 #cvs .x{position:absolute;bottom:calc(60px + env(safe-area-inset-bottom,0px));left:50%;margin-left:-34px;width:68px;height:68px;border-radius:50%;background:rgba(255,255,255,.2);border:1.5px solid rgba(255,255,255,.5);display:grid;place-items:center;font-size:30px;color:#fff}
+.brand{font-weight:800;font-size:15px;letter-spacing:.38em;text-indent:.38em;color:var(--pu);opacity:.85;margin-bottom:2px;direction:ltr}
 </style>
 </head>
 <body>
@@ -179,7 +182,7 @@ body.intro #hero,body.intro #v-chat,body.intro .stage{overflow:visible}
 <path d="M633.45 548.21A276.89 80.88 4.88 0 1 81.69 501.11" fill="none" stroke="#e9e4ff" stroke-opacity=".75" stroke-width="1.6" transform="translate(0 2.2)"/>
 </svg>
     </div>
-    <div id="greet"><h1>שלום!</h1><p>איך אפשר לעזור לך היום?</p></div>
+    <div id="greet"><div class="brand">Venus</div><h1>שלום!</h1><p>איך אפשר לעזור לך היום?</p></div>
   </div>
   <div id="log" aria-live="polite"></div>
   <form id="form" class="glass" hidden>
