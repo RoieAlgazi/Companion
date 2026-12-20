@@ -88,6 +88,30 @@ nav button.on .ic{background:rgba(143,116,255,.24)}
 .md i{position:absolute;bottom:5px;left:50%;margin-left:-2.5px;width:5px;height:5px;border-radius:50%;background:var(--pu)}.md.today i{background:#fff}
 #v-exp iframe{flex:1;width:100%;border:0;background:transparent;visibility:hidden}
 
+/* ---------- day screen ---------- */
+#dayScr{position:fixed;inset:0;z-index:40;display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px);background:#e6e4fa center top/cover no-repeat}
+#dayScr.on{display:flex}
+.dtop{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;gap:10px}
+.dtop h2{margin:0;font-size:22px;font-weight:800;text-align:center;flex:1}
+.dscroll{flex:1;overflow-y:auto;padding:4px 16px calc(40px + env(safe-area-inset-bottom,0px))}
+.ecard{padding:12px 14px;border-radius:24px;margin-bottom:14px;border-inline-end:6px solid var(--c,#7c5cf0)}
+.ehead{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.eico{font-size:28px;width:48px;height:48px;border-radius:14px;background:rgba(124,92,240,.1);display:grid;place-items:center;flex:none}
+.ttl{flex:1;min-width:0;font-weight:700;font-size:19px;text-align:start;padding:8px 4px;border-radius:12px;word-break:break-word}
+.edel{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:18px;flex:none;color:#b3261e}
+.erow{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;padding:9px 8px;border-radius:12px}
+.erow:active,.ttl:active,.eico:active{background:rgba(124,92,240,.14)}
+.erow .k{font-size:13px;color:var(--mu);min-width:52px;padding-top:2px}
+.erow .v{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+.erow .v.empty{color:var(--mu);opacity:.7}
+.rep{font-size:13px;color:var(--pu);padding:2px 8px 4px;font-weight:600}
+.dempty{text-align:center;color:var(--mu);padding:40px 10px}
+.dcard{cursor:pointer}
+@keyframes inL{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes inR{from{opacity:0;transform:translateX(-36px)}to{opacity:1;transform:none}}
+.view.sl{animation:inL .24s ease-out}.view.sr{animation:inR .24s ease-out}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{font-size:22px;width:44px;height:44px;border-radius:12px;background:#f0ecff}
+.fdBtns{display:flex;flex-direction:column;gap:8px;margin-top:14px}.fdBtns button{padding:12px;border-radius:14px;border:1px solid #d9d3f5;font-weight:600}.fdBtns .danger{color:#b3261e}.fdBtns .primary{background:var(--pu);color:#fff;border:0}
 /* ---------- dialogs ---------- */
 dialog{background:rgba(255,255,255,.96);color:var(--ink);border:1px solid var(--edge);border-radius:24px;padding:20px;width:min(92vw,420px)}
 dialog::backdrop{background:rgba(23,20,58,.4)}
@@ -190,6 +214,13 @@ input.ltr{direction:ltr;text-align:left}
   <div class="row"><button type="button" class="danger" id="histDel">מחק היסטוריה</button><button type="button" class="primary" id="histClose">סגור</button></div>
 </dialog>
 
+<section id="dayScr" aria-label="אירועי היום">
+  <div class="dtop"><button class="round glass" id="dBack" data-i="r" aria-label="חזרה"></button><h2 id="dTitle"></h2><button class="round glass" id="dAdd" data-i="plus" aria-label="הוסף אירוע"></button></div>
+  <div class="dscroll" id="dBody"></div>
+</section>
+
+<dialog id="fDlg"><h2 id="fH"></h2><div id="fBody"></div><div id="fErr" role="alert" style="color:#b3261e;min-height:18px;font-size:14px;margin-top:6px"></div><div class="fdBtns" id="fBtns"></div></dialog>
+
 <dialog id="evDlg">
   <h2 id="evH">אירוע חדש</h2>
   <label for="evTitle">שם האירוע</label>
@@ -200,6 +231,8 @@ input.ltr{direction:ltr;text-align:left}
     <div><label for="evStart">התחלה</label><input id="evStart" type="time" class="ltr"></div>
     <div><label for="evEnd">סיום</label><input id="evEnd" type="time" class="ltr"></div>
   </div>
+  <label for="evIcon">אימוג'י (לא חובה)</label>
+  <input id="evIcon" maxlength="8" autocomplete="off" placeholder="📌">
   <label for="evLoc">מקום (לא חובה)</label>
   <input id="evLoc" dir="auto" autocomplete="off">
   <label for="evNotes">הערות (לא חובה)</label>
@@ -238,7 +271,7 @@ var dirty={cal:true,exp:true};
 async function api(body){
   var url=load('fn_url'),secret=load('fn_secret');
   if(!url||!secret) throw new Error('הגדר כתובת וסיסמה בהגדרות.');
-  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(body)});
+  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({tz:Intl.DateTimeFormat().resolvedOptions().timeZone},body))});
   var data=await res.json();
   if(!res.ok||data.error) throw new Error(res.status===401?'הסיסמה שגויה.':String(data.error||res.status));
   return data;
@@ -246,8 +279,8 @@ async function api(body){
 var tt;function toast(m){var t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},4200)}
 
 /* tabs */
-function show(t){document.body.classList.remove('sheet-open');
-  ['chat','cal','exp'].forEach(function(k){$('v-'+k).classList.toggle('on',k===t);document.querySelector('nav [data-t='+k+']').classList.toggle('on',k===t)});
+function show(t,dir){document.body.classList.remove('sheet-open');if($('dayScr'))$('dayScr').classList.remove('on');
+  ['chat','cal','exp'].forEach(function(k){var v=$('v-'+k);v.classList.remove('sl','sr');v.classList.toggle('on',k===t);if(k===t&&dir)v.classList.add(dir>0?'sl':'sr');document.querySelector('nav [data-t='+k+']').classList.toggle('on',k===t)});
   homeFill();
   if(t==='cal'&&dirty.cal) loadCal();
   if(t==='exp'&&dirty.exp) loadExp();
@@ -390,10 +423,10 @@ function dayCard(d){
   n.appendChild(el('b','',String(d.getDate())));n.appendChild(el('span','',DAYS[d.getDay()]));c.appendChild(n);
   var box=el('div','evs');
   if(!list.length)box.appendChild(el('div','none',d.getDay()===6?'🏝️ שבת שלום!':'אין אירועים'));
-  list.forEach(function(e){var r=el('button','ev'),b=el('i');r.type='button';b.style.background=color(e.title);r.appendChild(b);
-    var s=el('span','',e.title);s.appendChild(el('em','',hm(e.start_at)));r.appendChild(s);r.appendChild(el('u','',icon(e.title)));
-    r.onclick=function(){openEv(e)};box.appendChild(r)});
-  c.appendChild(box);return c;
+  list.forEach(function(e){var r=el('div','ev'),b=el('i');b.style.background=e.color||color(e.title);r.appendChild(b);
+    var s=el('span','',e.title);s.appendChild(el('em','',hm(e.start_at)+(e.recurring?' ↻':'')));r.appendChild(s);r.appendChild(el('u','',e.icon||icon(e.title)));
+    box.appendChild(r)});
+  c.appendChild(box);c.onclick=function(){openDay(d)};return c;
 }
 function drawCal(){updToday();
   var b=$('calBody');b.textContent='';$('rt').textContent=title();
@@ -404,7 +437,7 @@ function drawCal(){updToday();
   ['א','ב','ג','ד','ה','ו','ש'].forEach(function(w){g.appendChild(el('div','wd',w))});
   for(var k=0;k<new Date(y,m,1).getDay();k++)g.appendChild(el('div'));
   for(var d=1;d<=new Date(y,m+1,0).getDate();d++){var dt=new Date(y,m,d),c=el('button','md'+(ymd(dt)===ymd(new Date())?' today':''),String(d));
-    if(has[ymd(dt)])c.appendChild(el('i'));c.onclick=(function(x){return function(){anchor=x;setMode2('day')}})(dt);g.appendChild(c)}
+    if(has[ymd(dt)])c.appendChild(el('i'));c.onclick=(function(x){return function(){openDay(x)}})(dt);g.appendChild(c)}
   b.appendChild(g);
 }
 function setMode2(m){mode2=m;document.querySelectorAll('#seg button').forEach(function(x){x.classList.toggle('on',x.dataset.m===m)});loadCal()}
@@ -415,8 +448,8 @@ $('today').onclick=function(){anchor=new Date();loadCal()};
 function updToday(){var r=rng(),n=new Date();$('today').disabled=(n>=r[0]&&n<r[1])}
 
 /* manual add / edit / delete */
-function openEv(ev){
-  editing=ev||null;$('evErr').textContent='';
+function openEv(ev,forDay){
+  editing=ev||null;$('evIcon').value='';$('evErr').textContent='';
   var del=$('evDel');del.hidden=!ev;del.classList.remove('arm');del.textContent='מחק';
   $('evH').textContent=ev?'עריכת אירוע':'אירוע חדש';
   if(ev){
@@ -428,6 +461,7 @@ function openEv(ev){
   }else{
     var r=rng(),now=new Date(),day=(now>=r[0]&&now<r[1])?now:r[0];
     if(mode2==='day')day=sod(anchor);
+    if(forDay)day=forDay;
     var h=now.getHours()+1;if(h>22)h=22;
     $('evTitle').value='';$('evDate').value=ymd(day);
     $('evStart').value=pad(h)+':00';$('evEnd').value=pad(h+1>23?23:h+1)+':00';
@@ -445,8 +479,8 @@ $('evSave').onclick=async function(){
   if(en&&en<=st){err.textContent='שעת הסיום חייבת להיות אחרי שעת ההתחלה.';return}
   var btn=$('evSave');btn.disabled=true;err.textContent='';
   try{
-    await api({action:'event_save',event:{id:editing?editing.id:undefined,title:t,start_at:st.toISOString(),end_at:en?en.toISOString():null,location:$('evLoc').value.trim()||null,notes:$('evNotes').value.trim()||null}});
-    $('evDlg').close();anchor=st;dirty.cal=true;loadCal();toast(editing?'האירוע עודכן.':'האירוע נוסף.');
+    await api({action:'event_save',event:{id:editing?editing.id:undefined,title:t,start_at:st.toISOString(),end_at:en?en.toISOString():null,location:$('evLoc').value.trim()||null,notes:$('evNotes').value.trim()||null,icon:$('evIcon').value.trim()||undefined}});
+    $('evDlg').close();anchor=st;dirty.cal=true;loadCal();if($('dayScr').classList.contains('on'))renderDay();toast(editing?'האירוע עודכן.':'האירוע נוסף.');
   }catch(x){
     err.textContent=/messages|undefined|map|unknown/i.test(x.message)?'השרת עדיין לא תומך בהוספה ידנית. צריך להדביק את התוספת בפונקציה (ההוראות בצ\u2019אט).':'שגיאה: '+x.message;
   }
@@ -459,11 +493,109 @@ $('evDel').onclick=async function(){
   catch(x){$('evErr').textContent='שגיאה: '+x.message}
 };
 
+
+/* ---------- day screen: the only place to edit an existing event ---------- */
+var dayDate=null;
+$('dayScr').style.backgroundImage=document.body.style.backgroundImage;
+function openDay(d){dayDate=sod(d);$('dayScr').style.backgroundImage=document.body.style.backgroundImage;$('dayScr').classList.add('on');document.body.classList.add('sheet-open');renderDay()}
+function closeDay(){$('dayScr').classList.remove('on');document.body.classList.remove('sheet-open')}
+$('dBack').onclick=closeDay;
+$('dAdd').onclick=function(){openEv(null,dayDate)};
+var dayEvs=[];
+async function renderDay(){
+  var b=$('dBody');$('dTitle').textContent=dayDate.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'});
+  try{var d=await api({action:'list',kind:'events',from:dayDate.toISOString(),to:addD(dayDate,1).toISOString()});dayEvs=(d.events||[]).filter(function(e){return ymd(new Date(e.start_at))===ymd(dayDate)})}
+  catch(e){b.textContent='';b.appendChild(el('div','dempty','שגיאה: '+e.message));return}
+  b.textContent='';
+  if(!dayEvs.length){b.appendChild(el('div','dempty','אין אירועים ביום הזה.\nאפשר להוסיף בכפתור +'));return}
+  dayEvs.forEach(function(e){b.appendChild(eventCard(e))});
+}
+function recText(r){if(!r)return '';var u={day:['יום','ימים'],week:['שבוע','שבועות'],month:['חודש','חודשים']}[r.unit]||['שבוע','שבועות'];
+  var t=r.every>1?'כל '+r.every+' '+u[1]:'כל '+u[0];
+  if(r.unit==='week'&&r.weekdays&&r.weekdays.length)t+=' ('+r.weekdays.map(function(n){return DAYS[n]}).join(', ')+')';
+  if(r.until){var p=r.until.split('-');t+=' עד '+p[2]+'/'+p[1]+'/'+p[0]}return '↻ חוזר '+t}
+function eventCard(e){
+  var c=el('div','ecard glass');c.style.setProperty('--c',e.color||color(e.title));
+  var h=el('div','ehead'),ic=el('button','eico',e.icon||icon(e.title));ic.type='button';ic.onclick=function(){editField(e,'icon')};
+  var tt=el('button','ttl',e.title);tt.type='button';tt.dir='auto';tt.onclick=function(){editField(e,'title')};
+  var dl=el('button','edel','🗑');dl.type='button';dl.setAttribute('aria-label','מחיקה');dl.onclick=function(){delEvent(e)};
+  h.appendChild(ic);h.appendChild(tt);h.appendChild(dl);c.appendChild(h);
+  if(e.recurring||e.recur)c.appendChild(el('div','rep',recText(e.recur)));
+  function row(k,v,kind,ph){var r=el('button','erow');r.type='button';r.appendChild(el('span','k',k));var x=el('span','v'+(v?'':' empty'),v||ph);x.dir='auto';r.appendChild(x);r.onclick=function(){editField(e,kind)};c.appendChild(r)}
+  row('זמן',hm(e.start_at)+(e.end_at?' – '+hm(e.end_at):''),'when','');
+  row('מקום',e.location,'location','הוסף מקום');
+  row('הערות',e.notes,'notes','הוסף הערות');
+  return c}
+var fEv=null;
+function fOpen(title,bodyFn,btns){$('fH').textContent=title;$('fErr').textContent='';var b=$('fBody');b.textContent='';bodyFn(b);
+  var bb=$('fBtns');bb.textContent='';btns.forEach(function(x){var k=el('button',x.cls||'',x.t);k.type='button';k.onclick=x.fn;bb.appendChild(k)});
+  if(!$('fDlg').open)$('fDlg').showModal()}
+function fClose(){$('fDlg').close()}
+async function saveEv(e,patch){
+  var p={id:e.id,title:e.title,start_at:e.start_at,end_at:e.end_at,location:e.location||null,notes:e.notes||null,icon:e.icon||undefined};
+  for(var k in patch)p[k]=patch[k];
+  try{await api({action:'event_save',event:p});fClose();dirty.cal=true;renderDay();loadCal();toast('עודכן.')}
+  catch(x){$('fErr').textContent='שגיאה: '+x.message}}
+function editField(e,kind){
+  var inp;
+  if(kind==='title'||kind==='location'){
+    fOpen(kind==='title'?'שם האירוע':'מקום',function(b){inp=el('input');inp.value=(kind==='title'?e.title:e.location)||'';inp.dir='auto';b.appendChild(inp)},
+      [{t:'שמירה',cls:'primary',fn:function(){var v=inp.value.trim();if(kind==='title'&&!v){$('fErr').textContent='כתוב שם לאירוע.';return}saveEv(e,kind==='title'?{title:v}:{location:v||null})}},{t:'ביטול',fn:fClose}]);
+    setTimeout(function(){inp.focus()},80)}
+  else if(kind==='notes'){
+    fOpen('הערות',function(b){inp=el('textarea','f');inp.rows=4;inp.value=e.notes||'';inp.dir='auto';b.appendChild(inp)},
+      [{t:'שמירה',cls:'primary',fn:function(){saveEv(e,{notes:inp.value.trim()||null})}},{t:'ביטול',fn:fClose}]);
+    setTimeout(function(){inp.focus()},80)}
+  else if(kind==='icon'){
+    fOpen('אימוג\u2019י לאירוע',function(b){inp=el('input');inp.value=e.icon||'';inp.maxLength=8;inp.placeholder='למשל 🏋️';b.appendChild(inp);
+      var ch=el('div','chips');['🏋️','💼','🎓','🩺','🍽️','🍸','❤️','✈️','🎮','♠️','🚗','📞','🛒','🎂','🧘','📌'].forEach(function(x){var k=el('button','',x);k.type='button';k.onclick=function(){inp.value=x};ch.appendChild(k)});b.appendChild(ch)},
+      [{t:'שמירה',cls:'primary',fn:function(){saveEv(e,{icon:inp.value.trim()||''})}},{t:'ביטול',fn:fClose}])}
+  else if(kind==='when'){
+    var s=new Date(e.start_at),en=e.end_at?new Date(e.end_at):null,d,st,et;
+    fOpen('מתי',function(b){
+      b.appendChild(el('label','','תאריך'));d=el('input');d.type='date';d.className='ltr';d.value=ymd(s);b.appendChild(d);
+      if(e.recurring){d.disabled=true;b.appendChild(el('div','rep','אירוע קבוע: השעה משתנה בכל המופעים. לשינוי התאריכים בקש מהבוט.'))}
+      var t=el('div','two'),a=el('div'),c=el('div');a.appendChild(el('label','','התחלה'));st=el('input');st.type='time';st.className='ltr';st.value=pad(s.getHours())+':'+pad(s.getMinutes());a.appendChild(st);
+      c.appendChild(el('label','','סיום'));et=el('input');et.type='time';et.className='ltr';et.value=en?pad(en.getHours())+':'+pad(en.getMinutes()):'';c.appendChild(et);t.appendChild(a);t.appendChild(c);b.appendChild(t)},
+      [{t:'שמירה',cls:'primary',fn:function(){
+        if(!d.value||!st.value){$('fErr').textContent='בחר תאריך ושעת התחלה.';return}
+        var ns=new Date(d.value+'T'+st.value),ne=et.value?new Date(d.value+'T'+et.value):null;
+        if(ne&&ne<=ns){$('fErr').textContent='שעת הסיום חייבת להיות אחרי שעת ההתחלה.';return}
+        saveEv(e,{start_at:ns.toISOString(),end_at:ne?ne.toISOString():null})}},{t:'ביטול',fn:fClose}])}
+}
+function delEvent(e){
+  var occ=e.occ_date||ymd(new Date(e.start_at));
+  var btns=[];
+  if(e.recurring){
+    btns.push({t:'רק את המופע הזה',cls:'danger',fn:function(){doDel(e,occ)}});
+    btns.push({t:'את כל הסדרה',cls:'danger',fn:function(){doDel(e,null)}});
+  }else btns.push({t:'מחק',cls:'danger',fn:function(){doDel(e,null)}});
+  btns.push({t:'ביטול',fn:fClose});
+  fOpen(e.recurring?'למחוק אירוע קבוע?':'למחוק את "'+e.title+'"?',function(b){b.appendChild(el('div','rep',e.title))},btns)}
+async function doDel(e,only){
+  try{await api({action:'event_delete',id:e.id,only_date:only||undefined});fClose();dirty.cal=true;renderDay();loadCal();toast('נמחק.')}
+  catch(x){$('fErr').textContent='שגיאה: '+x.message}}
+
+/* ---------- swipe between the main screens ---------- */
+var ORDER=['exp','chat','cal'];
+function curView(){for(var i=0;i<ORDER.length;i++)if($('v-'+ORDER[i]).classList.contains('on'))return i;return 1}
+function swipeNav(dir){
+  if(document.querySelector('dialog[open]')||document.body.classList.contains('sheet-open')||$('dayScr').classList.contains('on'))return;
+  var i=curView()+dir;if(i<0||i>=ORDER.length)return;endConv();show(ORDER[i],dir)}
+function attachSwipe(doc){var sx=0,sy=0,t0=0,ok=false;
+  doc.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;t0=Date.now();
+    var w=(doc.documentElement||{}).clientWidth||window.innerWidth;
+    ok=e.touches.length===1&&sx>24&&sx<w-24&&!(e.target.closest&&e.target.closest('input,textarea,select,[data-noswipe]'))},{passive:true});
+  doc.addEventListener('touchend',function(e){if(!ok)return;ok=false;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.7&&Date.now()-t0<800)swipeNav(dx<0?1:-1)},{passive:true})}
+attachSwipe(document);
+
 /* expenses: the original app, restyled and synced */
 var EK='expenses-app-v1',ver=0,chain=Promise.resolve(),pushT=null,frame=$('expFrame');
 var FONT='https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap';
 var THEME='html,body{background:transparent!important}:root,:root[data-theme]{--bg:rgba(255,255,255,.5)!important;--card:rgba(255,255,255,.62)!important;--bd:rgba(255,255,255,.9)!important;--tx:#17143a!important;--mu:#6d6a93!important;--ac:#6d4cf0!important;--ac2:rgba(109,76,240,.13)!important;--sh:0 12px 32px -14px rgba(88,64,200,.35)!important}body{font-family:Heebo,sans-serif!important;padding-bottom:120px!important}.card{border-radius:26px!important}.btn{border-radius:999px!important}.btn.g{color:#5b3fd6!important}.ib{border-radius:16px!important;background:rgba(255,255,255,.75)!important}.ico{border-radius:16px!important;background:rgba(255,255,255,.85)!important}.add{border-radius:999px!important;color:#5b3fd6!important}select{border-radius:18px!important;background:rgba(255,255,255,.75)!important}.bar i{background:linear-gradient(90deg,#cbb8ff,#7c5cf0)!important}.mini i{background:#8f74ff!important}.sh{background:#fff!important}.sh input,.sh select{background:#f6f4ff!important}[data-a=bg],[data-a=theme]{display:none!important}';
-frame.onload=function(){try{var d=frame.contentDocument,ov=d.getElementById('ov');if(ov){var sync=function(){document.body.classList.toggle('sheet-open',ov.classList.contains('on'))};new MutationObserver(sync).observe(ov,{attributes:true,attributeFilter:['class']});sync()}}catch(e){}
+frame.onload=function(){try{attachSwipe(frame.contentDocument)}catch(e){}
+  try{var d=frame.contentDocument,ov=d.getElementById('ov');if(ov){var sync=function(){document.body.classList.toggle('sheet-open',ov.classList.contains('on'))};new MutationObserver(sync).observe(ov,{attributes:true,attributeFilter:['class']});sync()}}catch(e){}
   try{var d=frame.contentDocument,s=d.createElement('style');s.textContent=THEME;d.head.appendChild(s);var l=d.createElement('link');l.rel='stylesheet';l.href=FONT;d.head.appendChild(l)}catch(e){}frame.style.visibility='visible'};
 function openFrame(){frame.style.visibility='hidden';frame.removeAttribute('srcdoc');frame.src='expenses.html?t='+Date.now()}
 async function loadExp(){
