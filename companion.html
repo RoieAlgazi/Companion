@@ -98,6 +98,13 @@ input.ltr{direction:ltr;text-align:left}
 .row .primary{background:linear-gradient(135deg,var(--pu),var(--pu2));color:#fff;border:0;font-weight:700}
 .row .danger{color:#b3261e;border-color:#f0c9c6}
 .row .danger.arm{background:#b3261e;color:#fff;border:0}
+#histList{max-height:58dvh;overflow:auto;margin-top:6px;-webkit-overflow-scrolling:touch}
+.hDay{position:sticky;top:0;background:rgba(255,255,255,.96);padding:8px 0 4px;font-weight:700;font-size:13px;color:var(--pu)}
+.hMsg{display:flex;gap:8px;align-items:flex-start;padding:6px 10px;margin:4px 0;border-radius:12px;font-size:14px;line-height:1.4}
+.hMsg{color:var(--ink)}.hMsg.me{background:#ece8ff}.hMsg.ai{background:#f6f4ff}
+.hT{flex:none;font-size:11px;color:var(--mu);padding-top:2px;direction:ltr}.hX{white-space:pre-wrap;word-break:break-word;min-width:0}
+.hEmpty{color:var(--mu);text-align:center}
+.row .danger.arm{background:#b3261e;color:#fff;border:0}
 #evErr{color:#b3261e;font-size:14px;margin-top:10px;min-height:0}
 </style>
 </head>
@@ -170,7 +177,14 @@ input.ltr{direction:ltr;text-align:left}
   <input class="ltr" id="url" placeholder="https://xxxx.supabase.co/functions/v1/companion" autocomplete="off">
   <label for="secret">סיסמת האפליקציה (APP_SECRET)</label>
   <input class="ltr" id="secret" type="password" autocomplete="off">
-  <div class="row"><button type="button" id="clearChat">נקה שיחה</button><button type="button" class="primary" id="save">שמור</button></div>
+  <div class="row"><button type="button" id="openHist">היסטוריית שיחות</button><button type="button" id="clearChat">נקה שיחה</button></div>
+  <div class="row" style="margin-top:8px"><button type="button" class="primary" id="save">שמור</button></div>
+</dialog>
+
+<dialog id="histDlg">
+  <h2>היסטוריית שיחות</h2>
+  <div id="histList"></div>
+  <div class="row"><button type="button" class="danger" id="histDel">מחק היסטוריה</button><button type="button" class="primary" id="histClose">סגור</button></div>
 </dialog>
 
 <dialog id="evDlg">
@@ -242,22 +256,36 @@ function openSettings(){$('url').value=load('fn_url');$('secret').value=load('fn
 $('openSettings').onclick=openSettings;
 $('userBtn').onclick=function(){toast('הפרופיל יתווסף בעדכון עתידי.')};
 $('save').onclick=function(){store('fn_url',$('url').value.trim());store('fn_secret',$('secret').value.trim());dirty={cal:true,exp:true};$('settings').close()};
-$('clearChat').onclick=function(){history=[];saveH();render();$('settings').close()};
+$('clearChat').onclick=function(){history=[];render();$('settings').close()};
+$('openHist').onclick=function(){$('settings').close();showHist();$('histDlg').showModal()};
+$('histClose').onclick=function(){$('histDlg').close()};
+var histArm=false;
+$('histDel').onclick=function(){var b=$('histDel');if(!histArm){histArm=true;b.textContent='לחץ שוב למחיקה סופית';b.classList.add('arm');return}
+  archive=[];store('chat_archive','[]');histArm=false;b.textContent='מחק היסטוריה';b.classList.remove('arm');showHist()};
+function showHist(){var box=$('histList');box.textContent='';
+  if(!archive.length){box.appendChild(el('p','hEmpty','אין היסטוריה עדיין.'));return}
+  var last='';
+  archive.slice().reverse().forEach(function(m){var d=new Date(m.t),day=d.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+    if(day!==last){last=day;box.appendChild(el('div','hDay',day))}
+    var r=el('div','hMsg '+(m.role==='user'?'me':'ai'));var tm=el('span','hT',d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}));
+    var tx=el('span','hX',m.text);tx.dir='auto';r.appendChild(tm);r.appendChild(tx);box.appendChild(r)})}
 
 /* chat */
-var history=[];try{history=JSON.parse(load('chat_history')||'[]')}catch(e){history=[]}
+var history=[];try{localStorage.removeItem('chat_history')}catch(e){}
+var archive=[];try{archive=JSON.parse(load('chat_archive')||'[]')}catch(e){archive=[]}
+function arch(role,text){archive.push({t:new Date().toISOString(),role:role,text:text});store('chat_archive',JSON.stringify(archive.slice(-600)))}
 var log=$('log'),input=$('input'),form=$('form'),busy=false;
-function saveH(){store('chat_history',JSON.stringify(history.slice(-40)))}
+function saveH(){}
 function addMsg(c,t){var d=el('div','msg '+c+(c==='ai'?' glass':''),t);d.dir='auto';log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function render(){log.textContent='';history.forEach(function(m){addMsg(m.role==='user'?'me':'ai',m.text)});document.body.classList.toggle('chatting',history.length>0)}
 async function sendText(text){
   text=(text||'').trim();if(!text||busy)return;
   if(!load('fn_url')||!load('fn_secret')){openSettings();return}
-  busy=true;history.push({role:'user',text:text});render();
+  busy=true;history.push({role:'user',text:text});arch('user',text);render();
   var wait=addMsg('ai','…');
   try{
     var d=await api({messages:history.slice(-20),now:new Date().toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
-    wait.remove();history.push({role:'assistant',text:d.reply});render();dirty={cal:true,exp:true};
+    wait.remove();history.push({role:'assistant',text:d.reply});arch('assistant',d.reply);render();dirty={cal:true,exp:true};
   }catch(e){wait.remove();log.appendChild(el('div','err',e.message==='Failed to fetch'?'לא הצלחתי להתחבר לשרת.':'שגיאה: '+e.message))}
   saveH();busy=false;
 }
@@ -441,14 +469,16 @@ function size(){var st=cv.parentNode,w=st.clientWidth||300,dpr=Math.min(window.d
 size();window.addEventListener('resize',size);
 function gem(g,t,back){var th=g.th+t*g.sp*0.07,x=g.rho*Math.sin(th),z=g.rho*Math.cos(th);
  if((z<0)!==back)return;var pr=1+z/900,sx=SC+x*pr,sY=SY+g.dy+z*0.07,w=g.w*pr,h=g.h*pr;
- cx.globalAlpha=back?0.62:1;cx.drawImage(g.im,sx-w/2,sY-h/2,w,h)}
-function draw(ms){var t=ms/1000,k=cv.width/VW;cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);
+ if(!g.im.complete||!g.im.naturalWidth)return;cx.globalAlpha=back?0.62:1;cx.drawImage(g.im,sx-w/2,sY-h/2,w,h)}
+function draw(ms){try{drawI(ms)}catch(e){showErr(e)}}
+function showErr(e){if(window.__oe)return;window.__oe=1;var d=document.createElement('div');d.style.cssText='position:fixed;top:60px;left:8px;right:8px;z-index:99;font:11px monospace;color:#b3261e;direction:ltr;background:#fff8;padding:4px';d.textContent='orb: '+(e&&e.message||e);document.body.appendChild(d)}
+function drawI(ms){var t=ms/1000,k=cv.width/VW;cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,cv.width,cv.height);
  cx.setTransform(k,0,0,k,-VX*k,-VY*k);
  gems.forEach(function(g){gem(g,t,true)});cx.globalAlpha=1;
  if(ready){sphere(t*2*Math.PI/70);cx.drawImage(oc,SC-N/2+(N/2-(N-1)/2)-0.5,SY-N/2-0.5,N,N)}
  gems.forEach(function(g){gem(g,t,false)});cx.globalAlpha=1}
 var reduce=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches,last=0;
-function loop(ts){if(!document.hidden&&ts-last>33){last=ts;draw(ts)}requestAnimationFrame(loop)}
+function loop(ts){requestAnimationFrame(loop);if(!document.hidden&&ts-last>33){last=ts;draw(ts)}}
 if(reduce){setTimeout(function(){draw(0)},400)}else requestAnimationFrame(loop);
 })();
 </script>
