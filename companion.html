@@ -36,6 +36,7 @@ body.chatting .stage{width:min(100vw,calc(23dvh*1.139))}
 #log{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 8px;display:none;flex-direction:column;gap:10px}
 body.chatting #log{display:flex}
 body.chatting #hero{flex:none}
+.dots{display:inline-flex;gap:5px;align-items:center;height:20px;padding:0 2px}.dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.6;display:block;animation:hop 1.7s infinite}.dots i:nth-child(2){animation-delay:.18s}.dots i:nth-child(3){animation-delay:.36s}@keyframes hop{0%{transform:translateY(0)}8.8%{transform:translateY(-6px)}17.6%,100%{transform:translateY(0)}}.msg.live{opacity:.8}
 .msg{max-width:86%;padding:10px 14px;border-radius:20px;white-space:pre-wrap;word-wrap:break-word}
 .me{align-self:flex-start;background:linear-gradient(135deg,var(--pu),var(--pu2));color:#fff;border-end-start-radius:6px}
 .ai{align-self:flex-end;border-end-end-radius:6px}
@@ -314,13 +315,17 @@ function arch(role,text){archive.push({t:new Date().toISOString(),role:role,text
 var log=$('log'),input=$('input'),form=$('form'),busy=false;
 function saveH(){}
 function addMsg(c,t){var d=el('div','msg '+c+(c==='ai'?' glass':''),t);d.dir='auto';log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
-function render(){log.textContent='';history.forEach(function(m){addMsg(m.role==='user'?'me':'ai',m.text)});document.body.classList.toggle('chatting',history.length>0)}
+var liveEl=null;
+function live(t){if(!t){if(liveEl){liveEl.remove();liveEl=null}if(!history.length)document.body.classList.remove('chatting');return}
+  if(!liveEl){liveEl=el('div','msg me live');liveEl.dir='auto';log.appendChild(liveEl)}liveEl.textContent=t;document.body.classList.add('chatting');log.scrollTop=log.scrollHeight}
+function heard(e){var f='',p='';for(var i=0;i<e.results.length;i++){var r=e.results[i];if(r.isFinal)f+=r[0].transcript;else p+=r[0].transcript}return{f:f,p:p}}
+function render(){liveEl=null;log.textContent='';history.forEach(function(m){addMsg(m.role==='user'?'me':'ai',m.text)});document.body.classList.toggle('chatting',history.length>0)}
 async function sendText(text){
   var out=null;
   text=(text||'').trim();if(!text||busy)return null;
   if(!load('fn_url')||!load('fn_secret')){openSettings();return null}
   busy=true;history.push({role:'user',text:text});arch('user',text);render();
-  var wait=addMsg('ai','…');
+  var wait=addMsg('ai','');wait.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
   try{
     var d=await api({messages:history.slice(-20),now:new Date().toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
     wait.remove();out=d.reply;history.push({role:'assistant',text:d.reply});arch('assistant',d.reply);render();dirty={cal:true,exp:true};
@@ -343,10 +348,10 @@ function setMode(m){
 }
 function startListening(){
   if(!SR){toast('זיהוי קול לא נתמך כאן. עבור למקלדת והשתמש במיקרופון שלה.');return}
-  rec=new SR();rec.lang='he-IL';rec.interimResults=false;
-  rec.onresult=function(e){sendText(e.results[0][0].transcript)};
+  rec=new SR();rec.lang='he-IL';rec.interimResults=true;
+  rec.onresult=function(e){var h=heard(e);if(h.f){live('');sendText(h.f)}else live(h.p)};
   rec.onerror=function(){toast('לא הצלחתי לשמוע. נסה שוב או עבור למקלדת.')};
-  rec.onend=function(){listening=false;$('mic').classList.remove('listening')};
+  rec.onend=function(){live('');listening=false;$('mic').classList.remove('listening')};
   listening=true;$('mic').classList.add('listening');
   try{rec.start()}catch(e){listening=false;$('mic').classList.remove('listening')}
 }
@@ -359,7 +364,7 @@ if(TTS){pickVoice();if(TTS.addEventListener)TTS.addEventListener('voiceschanged'
 function endConv(msg){if(!conv&&!convBusy)return;conv=false;convBusy=false;
   try{if(convRec){convRec.onend=null;convRec.abort()}}catch(e){}
   try{if(TTS)TTS.cancel()}catch(e){}
-  cstat('');if(msg)toast(msg);if(mode==='wave')setMode('mic')}
+  live('');cstat('');if(msg)toast(msg);if(mode==='wave')setMode('mic')}
 function startConv(){
   if(!SR){toast('זיהוי קול לא נתמך בדפדפן הזה.');return}
   setMode('wave');conv=true;convBusy=false;
@@ -367,10 +372,10 @@ function startConv(){
   convListen()}
 function convListen(){
   if(!conv||convBusy)return;cstat('מקשיב…');
-  var got=false,r=new SR();convRec=r;r.lang='he-IL';r.interimResults=false;r.continuous=false;
-  r.onresult=function(e){got=true;try{convHear(e.results[0][0].transcript)}catch(x){}};
+  var got=false,r=new SR();convRec=r;r.lang='he-IL';r.interimResults=true;r.continuous=false;
+  r.onresult=function(e){var h=heard(e);if(h.f){got=true;live('');try{convHear(h.f)}catch(x){}}else live(h.p)};
   r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed'){got=true;endConv('אין הרשאה למיקרופון או שזיהוי הקול לא זמין כאן.')}};
-  r.onend=function(){if(conv&&!got&&!convBusy)setTimeout(convListen,350)};
+  r.onend=function(){if(!got)live('');if(conv&&!got&&!convBusy)setTimeout(convListen,350)};
   try{r.start()}catch(e){setTimeout(convListen,600)}}
 async function convHear(t){
   if(!conv)return;convBusy=true;cstat('חושב…');
