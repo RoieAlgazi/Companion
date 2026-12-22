@@ -781,7 +781,7 @@ function build(){
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
   lab(c,'צבע ראשי');var sw=mk('div','sws2');Object.keys(ACC).forEach(function(k){var b=mk('button',P.accent===k?'on':'');b.type='button';b.setAttribute('aria-label',k);b.style.background='linear-gradient(135deg,'+ACC[k][0]+','+ACC[k][1]+')';b.onclick=function(){P.accent=k;[].forEach.call(sw.children,function(x){x.classList.remove('on')});b.classList.add('on');chg()};sw.appendChild(b)});c.appendChild(sw);
   lab(c,'גודל טקסט בצ׳אט וביומן');seg(c,'tsize',[['s','קטן'],['m','רגיל'],['l','גדול']]);
-  lab(c,'אינטרו בפתיחה');seg(c,'intro',[['sound','עם סאונד'],['silent','בלי סאונד'],['off','כבוי']]);hint(c,'עם סאונד: אייפון דורש נגיעה אחת במסך לפני שהוא מאפשר צליל.');
+  lab(c,'אינטרו בפתיחה');seg(c,'intro',[['sound','עם סאונד'],['silent','בלי סאונד'],['off','כבוי']]);hint(c,'אייפון חוסם צליל עד הנגיעה הראשונה במסך. הסאונד יתנגן כשהאינטרו מתחיל אחרי הקשת קוד הנעילה.');
   tog(c,'motion','תנועת הכדור והאסטרואידים');tog(c,'sound','סאונד באנימציה');
 
   c=card('אישיות הבוט');lab(c,'סגנון');seg(c,'tone',[['friendly','חברי'],['pro','מקצועי'],['funny','הומוריסטי'],['brief','תמציתי']]);
@@ -1130,10 +1130,9 @@ function tick(){if(state==='done')return;raf=requestAnimationFrame(tick);try{var
   if(state==='wait'){idle=(n-w0)/1000;ui(0);frame(0,ms);return}
   var T=(n-t0)/1000;if(T>=TR&&!meas){meas=true;measure()}if(T>TR+TL-.1)window.INTRO_ON=false;at(T,ms);if(T>TR+TL+.75)done()}catch(e){done()}}
 function start(){if(state!=='ready')return;try{prep();C.style.display='block';window.INTRO_ON=true;w0=performance.now();root.classList.remove('pre');
-  if(P.intro==='sound'&&AC){prime();state='wait';tapMode=true;var tries=0;(function chk(){if(state!=='wait')return;if(ac&&ac.state==='running'){if(tries<4)tapMode=false;begin();return}tries++;setTimeout(chk,40)})()}else begin();
+  if(P.intro==='sound'&&AC){prime();state='wait';var k=0;(function chk(){if(state!=='wait')return;if((ac&&ac.state==='running')||k++>5){begin();return}setTimeout(chk,30)})()}else begin();
   tick()}catch(e){done()}}
-C.addEventListener('click',function(){if(state==='wait'){prime();var k=0;(function go(){if(state!=='wait')return;if((ac&&ac.state==='running')||k++>8){begin();return}setTimeout(go,25)})()}
-  else if(state==='play'){var T=(performance.now()-t0)/1000;if(T<TR){t0=performance.now()-TR*1000;hush()}}});
+C.addEventListener('click',function(){if(state==='play'){var T=(performance.now()-t0)/1000;if(T<TR){t0=performance.now()-TR*1000;hush()}}});
 window.addEventListener('resize',function(){if(state==='wait'||state==='play')setup()});
 document.addEventListener('visibilitychange',function(){if(document.hidden&&state==='play'){hush();done()}});
 document.addEventListener('pointerdown',prime,true);document.addEventListener('touchend',prime,true);
