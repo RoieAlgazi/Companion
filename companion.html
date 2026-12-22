@@ -38,7 +38,9 @@ svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-l
 .glass{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--sh);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 .round:disabled{opacity:.38;pointer-events:none}.round{transition:opacity .2s;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none}
 .view{position:fixed;inset:0;padding-top:env(safe-area-inset-top,0px);display:none;flex-direction:column}
-.view.on{display:flex}
+.view.on,.view.drag{display:flex}
+.view.drag{will-change:transform}.view.pgan{transition:transform .32s cubic-bezier(.22,.8,.25,1)}
+html,body{touch-action:pan-y}
 .top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;direction:ltr}
 
 /* ---------- home ---------- */
@@ -382,7 +384,7 @@ function show(t,dir){document.body.classList.remove('sheet-open');if($('dayScr')
   if(t==='cal'&&dirty.cal) loadCal();
   if(t==='exp'&&dirty.exp) loadExp();
 }
-document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){show(b.dataset.t)}});
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){navTo(b.dataset.t)}});
 homeFill();
 
 /* settings + profile */
@@ -687,15 +689,38 @@ async function doDel(e,only){
 /* ---------- swipe between the main screens ---------- */
 var ORDER=['exp','chat','cal'];
 function curView(){for(var i=0;i<ORDER.length;i++)if($('v-'+ORDER[i]).classList.contains('on'))return i;return 1}
-function swipeNav(dir){
-  if(document.querySelector('dialog[open]')||document.body.classList.contains('sheet-open')||$('dayScr').classList.contains('on')||$('profScr').classList.contains('on')||$('lock').classList.contains('on'))return;
-  var i=curView()+dir;if(i<0||i>=ORDER.length)return;endConv();show(ORDER[i],dir)}
-function attachSwipe(doc){var sx=0,sy=0,t0=0,ok=false;
-  doc.addEventListener('touchstart',function(e){var t=e.touches[0];sx=t.clientX;sy=t.clientY;t0=Date.now();
-    var w=(doc.documentElement||{}).clientWidth||window.innerWidth;
-    ok=e.touches.length===1&&sx>24&&sx<w-24&&!(e.target.closest&&e.target.closest('input,textarea,select,[data-noswipe]'))},{passive:true});
-  doc.addEventListener('touchend',function(e){if(!ok)return;ok=false;var t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
-    if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.7&&Date.now()-t0<800)swipeNav(dx<0?1:-1)},{passive:true})}
+var pagerBusy=false;
+function pagerBlocked(){return !!(document.querySelector('dialog[open]')||document.body.classList.contains('sheet-open')||$('dayScr').classList.contains('on')||$('profScr').classList.contains('on')||$('lock').classList.contains('on')||$('cvs').classList.contains('on')||conv)}
+function vEl(k){return $('v-'+ORDER[k])}
+function ensureLoaded(t){if(t==='cal'&&dirty.cal)loadCal();if(t==='exp'&&dirty.exp)loadExp()}
+function settle(final,commit){var all=[0,1,2].map(vEl),W=window.innerWidth;pagerBusy=true;
+  all.forEach(function(v,k){v.classList.add('drag','pgan');v.style.transform='translateX('+((k-final)*W)+'px)'});
+  setTimeout(function(){if(commit)show(ORDER[final]);
+    all.forEach(function(v){v.classList.remove('drag','pgan');v.style.transform=''});pagerBusy=false},330)}
+function prepPager(i){var all=[0,1,2].map(vEl),W=window.innerWidth;ensureLoaded(ORDER[Math.max(0,i-1)]);ensureLoaded(ORDER[Math.min(2,i+1)]);
+  all.forEach(function(v,k){v.classList.remove('pgan');v.classList.add('drag');v.style.transform='translateX('+((k-i)*W)+'px)'});return all}
+function navTo(t){var i=curView(),j=ORDER.indexOf(t);
+  if(j<0||i===j||pagerBusy||pagerBlocked()){show(t);return}
+  ensureLoaded(t);prepPager(i);void vEl(0).offsetWidth;settle(j,true)}
+function attachSwipe(doc){var st=null;
+  doc.addEventListener('touchstart',function(e){
+    if(pagerBusy||e.touches.length!==1||pagerBlocked()){st=null;return}
+    var t=e.touches[0],w=window.innerWidth;
+    if(t.clientX<=24||t.clientX>=w-24||(e.target.closest&&e.target.closest('input,textarea,select,[data-noswipe]'))){st=null;return}
+    st={x:t.screenX,y:t.screenY,t:Date.now(),on:false,dx:0,i:curView()}},{passive:true});
+  doc.addEventListener('touchmove',function(e){if(!st)return;var t=e.touches[0],dx=t.screenX-st.x,dy=t.screenY-st.y;
+    if(!st.on){
+      if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){st=null;return}
+      if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.2){st.on=true;st.W=window.innerWidth;st.all=prepPager(st.i);st.x=t.screenX-(dx>0?12:-12);dx=dx>0?12:-12}else return}
+    if(e.cancelable)e.preventDefault();
+    var eff=dx;if((dx<0&&st.i>=2)||(dx>0&&st.i<=0))eff=dx*0.25;
+    st.dx=eff;st.all.forEach(function(v,k){v.style.transform='translateX('+((k-st.i)*st.W+eff)+'px)'})},{passive:false});
+  function end(e){if(!st)return;var s=st;st=null;if(!s.on)return;
+    var dx=s.dx,dt=Math.max(1,Date.now()-s.t),v=dx/dt,dir=dx<0?1:-1,j=s.i+dir,can=j>=0&&j<=2;
+    var commit=can&&(Math.abs(dx)>s.W*0.3||(Math.abs(v)>0.45&&Math.abs(dx)>30));
+    if(commit)try{if(conv)endConv()}catch(x){}
+    settle(commit?j:s.i,commit)}
+  doc.addEventListener('touchend',end,{passive:true});doc.addEventListener('touchcancel',end,{passive:true})}
 attachSwipe(document);
 
 /* expenses: the original app, restyled and synced */
@@ -705,7 +730,7 @@ function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+
 function themeCss(){var dk=document.documentElement.dataset.th==='dark',a=ACC[P.accent]||ACC.purple;
  var v=dk?{bg:'rgba(36,31,82,.5)',card:'rgba(36,31,82,.66)',bd:'rgba(255,255,255,.14)',tx:'#ecebff',mu:'#a3a0cf',sf:'rgba(255,255,255,.09)',sh:'#211d4d',shi:'#2b2662',sc:'rgba(0,0,0,.5)'}:{bg:'rgba(255,255,255,.5)',card:'rgba(255,255,255,.62)',bd:'rgba(255,255,255,.9)',tx:'#17143a',mu:'#6d6a93',sf:'rgba(255,255,255,.75)',sh:'#fff',shi:'#f6f4ff',sc:'rgba(88,64,200,.35)'};
  var g=dk?a[1]:a[2];
- return ':root{color-scheme:'+(dk?'dark':'light')+'}html,body{background:transparent!important}:root,:root[data-theme]{--bg:'+v.bg+'!important;--card:'+v.card+'!important;--bd:'+v.bd+'!important;--tx:'+v.tx+'!important;--mu:'+v.mu+'!important;--ac:'+a[0]+'!important;--ac2:'+hexA(a[0],.16)+'!important;--sh:0 12px 32px -14px '+v.sc+'!important}body{font-family:Heebo,sans-serif!important;padding-bottom:120px!important;color:'+v.tx+'!important}.card{border-radius:26px!important}.btn{border-radius:999px!important}.btn:not(.g){color:#fff!important}.btn.g{color:'+g+'!important}.ib{border-radius:16px!important;background:'+v.sf+'!important;color:'+v.tx+'!important}.ico{border-radius:16px!important;background:'+v.sf+'!important}.add{border-radius:999px!important;color:'+g+'!important}select{border-radius:18px!important;background:'+v.sf+'!important;color:'+v.tx+'!important}.bar i{background:linear-gradient(90deg,'+a[1]+','+a[0]+')!important}.mini i{background:'+a[1]+'!important}.sh{background:'+v.sh+'!important}.sh input,.sh select{background:'+v.shi+'!important;color:'+v.tx+'!important}[data-a=bg],[data-a=theme]{display:none!important}'}
+ return ':root{color-scheme:'+(dk?'dark':'light')+'}html,body{background:transparent!important;touch-action:pan-y}:root,:root[data-theme]{--bg:'+v.bg+'!important;--card:'+v.card+'!important;--bd:'+v.bd+'!important;--tx:'+v.tx+'!important;--mu:'+v.mu+'!important;--ac:'+a[0]+'!important;--ac2:'+hexA(a[0],.16)+'!important;--sh:0 12px 32px -14px '+v.sc+'!important}body{font-family:Heebo,sans-serif!important;padding-bottom:120px!important;color:'+v.tx+'!important}.card{border-radius:26px!important}.btn{border-radius:999px!important}.btn:not(.g){color:#fff!important}.btn.g{color:'+g+'!important}.ib{border-radius:16px!important;background:'+v.sf+'!important;color:'+v.tx+'!important}.ico{border-radius:16px!important;background:'+v.sf+'!important}.add{border-radius:999px!important;color:'+g+'!important}select{border-radius:18px!important;background:'+v.sf+'!important;color:'+v.tx+'!important}.bar i{background:linear-gradient(90deg,'+a[1]+','+a[0]+')!important}.mini i{background:'+a[1]+'!important}.sh{background:'+v.sh+'!important}.sh input,.sh select{background:'+v.shi+'!important;color:'+v.tx+'!important}[data-a=bg],[data-a=theme]{display:none!important}'}
 function restyleFrame(){try{var d=frame.contentDocument,st=d.getElementById('vth');if(st)st.textContent=themeCss()}catch(e){}}
 
 frame.onload=function(){try{attachSwipe(frame.contentDocument)}catch(e){}
