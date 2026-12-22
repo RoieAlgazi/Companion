@@ -1,17 +1,6 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { authorized, CORS, gemini, json, sb } from "./config.ts";
 
-const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 const USER = "me";
-const KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
-const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
-const SECRET = Deno.env.get("APP_SECRET") ?? "";
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-app-secret, authorization, apikey",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (o: unknown, s = 200) =>
-  new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
 // ---------- expenses state (same JSON the expenses tab uses) ----------
 const r2 = (n: number) => Math.round((+n + Number.EPSILON) * 100) / 100;
@@ -21,6 +10,25 @@ const defCats = () => ["מזון|🛒", "תחבורה|🚗", "חשבונות|�
   return { id: uid(), name, icon, amount: 0 };
 });
 const newMonth = () => ({ salaryName: "משכורת", salary: 0, cats: defCats(), seps: [{ id: "poker", name: "פוקר", icon: "♠️", amount: 0 }], log: [] as any[] });
+// total money = bank + bit + cash. If only the total changed, the difference goes to the bank
+const ACC: Record<string, string> = { bank: "בנק", bit: "ביט", cash: "מזומן" };
+function fixWallet(w: any) {
+  const p = w.parts = { bank: 0, bit: 0, cash: 0, ...(w.parts ?? {}) };
+  p.bank = r2(p.bank + (w.amount || 0) - (p.bank + p.bit + p.cash));
+}
+function accOf(v: any): string | null {
+  const q = String(v ?? "").trim().toLowerCase();
+  if (!q) return "bank";
+  return ACC[q] ? q : Object.keys(ACC).find((k) => ACC[k] === q) ?? null;
+}
+const badAcc = { error: "מקום הכסף צריך להיות bank, bit או cash" };
+function pay(S: any, d: number, acc = "bank") {
+  if (!S.wallet.on || !d) return;
+  const p = S.wallet.parts;
+  p[acc] = r2(p[acc] + d);
+  S.wallet.amount = r2(p.bank + p.bit + p.cash);
+}
+const moneyNow = (S: any) => S.wallet.on ? { total_money: S.wallet.amount, money_by_place: S.wallet.parts } : {};
 // deno-lint-ignore no-explicit-any
 function norm(s: any) {
   s.wallet = s.wallet ?? { on: false, amount: 0 };
@@ -34,6 +42,7 @@ function norm(s: any) {
     m.log = m.log ?? [];
     m.cats = m.cats ?? [];
   }
+  fixWallet(s.wallet);
   return s;
 }
 const monthKey = (tz: string) => new Date().toLocaleDateString("en-CA", { timeZone: tz }).slice(0, 7);
@@ -70,7 +79,7 @@ function splitPots(S: any, n: number) {
 function applySalary(S: any, k: string, sal: number, got: boolean) {
   const m = S.months[k], t = got ? sal : 0;
   m.salary = sal;
-  if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount + t - (m.salIn || 0));
+  pay(S, r2(t - (m.salIn || 0)));
   m.salIn = t;
   if (planOn(S, k)) {
     const w = splitPots(S, saveFor(S, t)), d = m.dep ?? {};
@@ -129,6 +138,7 @@ const summary = (S: any, key: string, tz: string) => {
     categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount, ...capInfo(c) })),
     separate_from_budget: m.seps.map((x: any) => ({ name: x.name, balance: x.amount, shown: !x.hidden })),
     total_money: S.wallet.on ? S.wallet.amount : "לא מוגדר (לא מוצג באפליקציה)",
+    ...(S.wallet.on ? { money_by_place: S.wallet.parts } : {}),
     ...(key === monthKey(tz) ? { this_week: week(S, tz) } : {}),
     ...(S.plan && S.pots ? {
       savings: {
@@ -330,14 +340,16 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
       case "add_expense": {
         const amt = r2(a.amount);
         if (!amt) return { error: "סכום לא תקין" };
+        const acc = accOf(a.account);
+        if (!acc) return badAcc;
         return await mutate(tz, (S) => {
           const m = getMonth(S, a.month || monthKey(tz));
           const c = find(m.cats, a.category);
           if (!c) return { error: `קטגוריה "${a.category}" לא קיימת. הקיימות: ${m.cats.map((x: any) => x.name).join(", ")}. אפשר ליצור אותה עם create_category.` };
           c.amount = r2(c.amount + amt);
-          if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount - amt);
-          m.log.unshift({ id: uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now() });
-          return { ok: true, category: c.name, category_total: c.amount, ...capInfo(c), ...(c.wk ? { this_week: week(S, tz) } : {}), total_money: S.wallet.on ? S.wallet.amount : undefined };
+          pay(S, -amt, acc);
+          m.log.unshift({ id: uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now(), ...(S.wallet.on ? { acc } : {}) });
+          return { ok: true, category: c.name, category_total: c.amount, ...capInfo(c), ...(c.wk ? { this_week: week(S, tz) } : {}), ...(S.wallet.on ? { account: ACC[acc] } : {}), ...moneyNow(S) };
         });
       }
       case "create_category":
@@ -350,15 +362,17 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
       case "log_separate": {
         const amt = r2(a.amount);
         if (!amt) return { error: "סכום לא תקין" };
+        const acc = accOf(a.account);
+        if (!acc) return badAcc;
         return await mutate(tz, (S) => {
           const m = getMonth(S, monthKey(tz));
           const x = find(m.seps, a.name);
           if (!x) return { error: `אין נושא נפרד בשם "${a.name}". הקיימים: ${m.seps.map((z: any) => z.name).join(", ")}. אפשר ליצור עם manage_separate.` };
           if (x.hidden) return { error: `"${x.name}" מוסתר כרגע. החזר אותו עם manage_separate (show) ואז נסה שוב.` };
           x.amount = r2(x.amount + amt);
-          if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount + amt);
-          m.log.unshift({ id: uid(), type: "sep", sepId: x.id, name: x.name, icon: x.icon, amount: amt, note: a.note ?? "", ts: Date.now() });
-          return { ok: true, name: x.name, balance: x.amount, total_money: S.wallet.on ? S.wallet.amount : undefined };
+          pay(S, amt, acc);
+          m.log.unshift({ id: uid(), type: "sep", sepId: x.id, name: x.name, icon: x.icon, amount: amt, note: a.note ?? "", ts: Date.now(), ...(S.wallet.on ? { acc } : {}) });
+          return { ok: true, name: x.name, balance: x.amount, ...(S.wallet.on ? { account: ACC[acc] } : {}), ...moneyNow(S) };
         });
       }
       case "manage_separate":
@@ -397,7 +411,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
         return await mutate(tz, (S) => {
           const m = getMonth(S, k);
           applySalary(S, k, sal, a.received === true);
-          return { ok: true, month: k, salary: sal, received: a.received === true, saved_now: planOn(S, k) ? S.pots.map((x: any) => ({ name: x.name, added: m.dep?.[x.id] ?? 0, saved: x.saved })) : "תוכנית החיסכון עוד לא התחילה בחודש הזה", total_money: S.wallet.on ? S.wallet.amount : undefined };
+          return { ok: true, month: k, salary: sal, received: a.received === true, saved_now: planOn(S, k) ? S.pots.map((x: any) => ({ name: x.name, added: m.dep?.[x.id] ?? 0, saved: x.saved })) : "תוכנית החיסכון עוד לא התחילה בחודש הזה", ...moneyNow(S) };
         });
       }
       case "update_pot":
@@ -419,8 +433,27 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
         return await mutate(tz, (S) => {
           if (a.action === "hide") { S.wallet.on = false; return { ok: true }; }
           if (typeof a.amount !== "number") return { error: "חסר סכום" };
-          S.wallet = { on: true, amount: r2(a.amount) };
-          return { ok: true, total_money: S.wallet.amount };
+          const acc = accOf(a.account);
+          if (!acc) return badAcc;
+          if (a.action === "add") {
+            if (!S.wallet.on) return { error: "סך הכסף עוד לא מוגדר. צריך קודם set עם הסכום הקיים." };
+            pay(S, r2(a.amount), acc);
+          } else if (a.action === "set") {
+            if (!S.wallet.on) S.wallet = { on: true, amount: 0, parts: { bank: 0, bit: 0, cash: 0 } };
+            // with a place: that place's balance. without one: the total, and the bank absorbs the difference
+            pay(S, r2(a.amount - (a.account ? S.wallet.parts[acc] : S.wallet.amount)), acc);
+          } else return { error: "פעולה לא מוכרת" };
+          return { ok: true, ...moneyNow(S) };
+        });
+      case "move_money":
+        return await mutate(tz, (S) => {
+          const f = a.from ? accOf(a.from) : null, t = a.to ? accOf(a.to) : null, v = r2(a.amount);
+          if (!f || !t) return badAcc;
+          if (f === t || !(v > 0)) return { error: "צריך סכום חיובי ושני מקומות שונים" };
+          if (!S.wallet.on) return { error: "סך הכסף עוד לא מוגדר" };
+          if (v > S.wallet.parts[f]) return { error: `ב${ACC[f]} יש רק ${S.wallet.parts[f]}` };
+          pay(S, -v, f); pay(S, v, t);
+          return { ok: true, ...moneyNow(S) };
         });
       case "reset_month": {
         if (a.confirmed !== true) return { error: "איפוס החודש דורש אישור שני מפורש של המשתמש. שאל אותו 'בטוח שלאפס?' וקרא שוב רק אחרי שאישר." };
@@ -448,6 +481,7 @@ const S_ = (type: string, description?: string) => ({ type, ...(description ? { 
 const fd = (name: string, description: string, props: Record<string, unknown> = {}, required: string[] = []) => ({
   name, description, parameters: { type: "OBJECT", properties: props, ...(required.length ? { required } : {}) },
 });
+const ACC_DESC = "מאיפה או לאן הכסף: bank (ברירת המחדל), bit או cash. רק אם המשתמש אמר ביט או מזומן שולחים bit או cash.";
 const DECL = [
   fd("get_calendar_events", "קריאת אירועים בטווח זמן, בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z (או תאריך בלבד).", { from: S_("STRING"), to: S_("STRING") }, ["from", "to"]),
   fd("create_calendar_event", "יצירת אירוע (בודד או קבוע). זמנים בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט. start_at/end_at הם המופע הראשון. בחר תמיד icon (אימוג'י אחד מתאים) ו-color מתאים לאירוע.", { title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING", "אימוג'י אחד, למשל 🏋️"), color: S_("STRING", "purple, blue, orange, green, lavender, red, pink, yellow, teal, gray או hex כמו #5ccb8e"), recurrence: { type: "OBJECT", description: "אירוע חוזר. every=כל כמה יחידות, unit=day/week/month, until=תאריך סיום YYYY-MM-DD (בלי until = לתמיד), weekdays=ימים בשבוע (0=ראשון..6=שבת) ליחידת week.", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] } }, ["title", "start_at"]),
@@ -455,14 +489,15 @@ const DECL = [
   fd("delete_calendar_event", "מחיקת אירוע. confirmed=true רק אחרי שהמשתמש אישר במפורש. באירוע קבוע: בלי only_date נמחקת כל הסדרה, עם only_date (YYYY-MM-DD) מבוטל רק המופע בתאריך הזה.", { id: S_("STRING"), confirmed: S_("BOOLEAN"), only_date: S_("STRING") }, ["id", "confirmed"]),
   fd("find_free_slots", "מחשב חלונות זמן פנויים ביומן. מחזיר לכל יום בטווח את האירועים שלו, האם הוא ריק לגמרי, וחלונות פנויים באורך המבוקש. השתמש בו תמיד כשצריך להציע זמן, לא לנחש מהזיכרון.", { from_date: S_("STRING", "YYYY-MM-DD, תאריך מקומי"), to_date: S_("STRING", "YYYY-MM-DD, עד 31 ימים"), duration_minutes: S_("NUMBER", "משך הפעילות בדקות"), earliest_time: S_("STRING", "HH:MM, תחילת היום האפשרי (ברירת מחדל 08:00)"), latest_time: S_("STRING", "HH:MM, סוף היום האפשרי, למשל שעת השינה. אחרי חצות מותר (ברירת מחדל 23:00)"), weekdays: { type: "ARRAY", items: { type: "NUMBER" }, description: "ימים מותרים, 0=ראשון ... 6=שבת. ריק = כל הימים" }, buffer_minutes: S_("NUMBER", "מרווח לפני/אחרי אירועים, ברירת מחדל 15") }, ["from_date", "to_date", "duration_minutes"]),
   fd("get_budget_summary", "סיכום תקציב: קטגוריות, נושאים נפרדים וסך הכסף. month בפורמט YYYY-MM (ברירת מחדל החודש הנוכחי).", { month: S_("STRING") }),
-  fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
+  fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
   fd("create_category", "יצירת קטגוריית תקציב חדשה.", { name: S_("STRING"), icon: S_("STRING", "אימוג'י") }, ["name"]),
-  fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), note: S_("STRING") }, ["name", "amount"]),
+  fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING") }, ["name", "amount"]),
   fd("manage_separate", "ניהול נושאים נפרדים מהתקציב: create (חדש), show (להחזיר למסך), hide (להסתיר, הנתונים נשמרים), delete (מחיקה לצמיתות, דורש confirmed=true).", { action: S_("STRING"), name: S_("STRING"), icon: S_("STRING"), confirmed: S_("BOOLEAN") }, ["action", "name"]),
   fd("set_category_cap", "קביעת תקרה חודשית לקטגוריה. cap=0 מסיר את התקרה.", { category: S_("STRING"), cap: S_("NUMBER") }, ["category", "cap"]),
   fd("set_salary", "קביעת המשכורת של חודש. received=true רק אם המשתמש אמר שהמשכורת כבר נכנסה לחשבון: אז היא מתווספת לסך הכסף והחיסכון מתחלק לקופות אוטומטית. קריאה חוזרת מעדכנת רק את ההפרש.", { amount: S_("NUMBER"), received: S_("BOOLEAN"), month: S_("STRING", "YYYY-MM, ברירת מחדל החודש הנוכחי") }, ["amount", "received"]),
   fd("update_pot", "עדכון קופת חיסכון: change מוסיף (חיובי) או מושך (שלילי) סכום, goal קובע יעד, due קובע תאריך יעד YYYY-MM. הקופות הן חלק מסך הכסף ולכן זה לא משנה אותו.", { name: S_("STRING"), change: S_("NUMBER"), goal: S_("NUMBER"), due: S_("STRING") }, ["name"]),
-  fd("set_wallet", "סך הכסף הכללי של המשתמש: set (קובע סכום ומציג) או hide (מסתיר ומפסיק לעדכן). מתעדכן אוטומטית עם כל הוצאה/רווח.", { action: S_("STRING"), amount: S_("NUMBER") }, ["action"]),
+  fd("set_wallet", "הכסף של המשתמש, מחולק לבנק, ביט ומזומן. set קובע יתרה (עם account: של המקום הזה; בלי account: של הסך הכולל), add מוסיף או מוריד סכום ממקום מסוים בלי לרשום הוצאה, hide מסתיר ומפסיק לעדכן.", { action: S_("STRING", "set, add או hide"), amount: S_("NUMBER"), account: S_("STRING", "bank, bit או cash") }, ["action"]),
+  fd("move_money", "העברה בין בנק, ביט ומזומן, למשל משיכת מזומן מהבנק. סך הכסף לא משתנה וזו לא הוצאה.", { from: S_("STRING", "bank, bit או cash"), to: S_("STRING", "bank, bit או cash"), amount: S_("NUMBER") }, ["from", "to", "amount"]),
   fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
   fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
 ];
@@ -489,7 +524,7 @@ async function chat(messages: { role: string; text: string }[], now: string, tz:
 - מחיקת אירוע, מחיקת נושא נפרד לצמיתות ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
-- סך הכסף הכללי מתעדכן אוטומטית. אפשר לקבוע או להסתיר אותו עם set_wallet.
+- סך הכסף מחולק לבנק, ביט ומזומן ומתעדכן אוטומטית. כל הוצאה יורדת מהבנק, אלא אם המשתמש אמר ששילם בביט (account=bit) או במזומן (account=cash). אל תשאל מאיפה שולם אם הוא לא אמר. משיכת מזומן או העברה בין המקומות = move_money, לא הוצאה. לקביעת יתרה או הסתרה: set_wallet.
 - לקטגוריות יש תקרה חודשית. אם אחרי הוצאה status הוא near או over, ציין זאת במשפט קצר ובלי הטפות.
 - שאלות כמו "אפשר להזמין אוכל?" או "כמה נשאר לי השבוע?": קרא ל-get_budget_summary וענה לפי this_week.left_this_week ולפי התקרה של הקטגוריה.
 - תוכנית חיסכון: כשהמשתמש אומר שנכנסה משכורת, קרא ל-set_salary עם received=true ודווח כמה נכנס לכל קופה. אל תרשום משכורת גם עם set_wallet, כי זה יספור אותה פעמיים.
@@ -511,11 +546,7 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
   while (msgs.length && msgs[0].role !== "user") msgs = msgs.slice(1);
   const contents: any[] = msgs.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
   for (let i = 0; i < 8; i++) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }] }),
-    });
+    const r = await gemini({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }] });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error?.message ?? "Gemini " + r.status);
     const parts: any[] = j.candidates?.[0]?.content?.parts ?? [];
@@ -536,7 +567,7 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (!SECRET || req.headers.get("x-app-secret") !== SECRET) return json({ error: "unauthorized" }, 401);
+  if (!authorized(req)) return json({ error: "unauthorized" }, 401);
   try {
     const body = await req.json();
     const tz = body.tz || "Asia/Jerusalem"; CUR_TZ = tz;

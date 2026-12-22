@@ -69,6 +69,8 @@ details summary::-webkit-details-marker{display:none}
 .sws{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.sw{min-height:78px;border-radius:14px;border:2px solid var(--bd);font-size:13px;font-weight:600;display:flex;align-items:flex-end;justify-content:center;padding:8px;color:#14211f;text-shadow:0 0 6px rgba(255,255,255,.7)}.sw.s{border-color:var(--ac);box-shadow:0 0 0 2px var(--ac)}.sw.dk{color:#fff;text-shadow:0 0 6px rgba(0,0,0,.7)}
 .wk{display:flex;align-items:center;gap:10px;margin-top:10px;background:var(--ac2);border-radius:12px;padding:10px 12px}.wk b{font-size:24px;white-space:nowrap}
 .pot{width:100%;text-align:start}
+.spl{display:flex;gap:3px;height:6px;margin-top:12px;cursor:pointer}.spl i{border-radius:4px;min-width:6px}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.seg button{min-height:46px;border-radius:12px;background:var(--bg);border:2px solid var(--bd);font-weight:600}.seg button.s{border-color:var(--ac);background:var(--ac2)}
 #ci{font-size:30px;text-align:center;min-height:60px}
 .empty{text-align:center;padding:18px 0;color:var(--mu)}
 </style>
@@ -95,9 +97,13 @@ const mlabel=k=>new Date(+k.slice(0,4),+k.slice(5)-1,1).toLocaleDateString('he-I
 const defCats=()=>[['מזון','🛒'],['תחבורה','🚗'],['חשבונות','💡'],['בילויים','🎉'],['בריאות','💊']].map(([name,icon])=>({id:uid(),name,icon,amount:0}));
 const defSeps=()=>[{id:'poker',name:'פוקר',icon:'♠️',amount:0}];
 const newMonth=()=>({salaryName:'משכורת',salary:0,cats:defCats(),seps:defSeps(),log:[]});
-function norm(s){s.wallet=s.wallet||{on:false,amount:0};Object.values(s.months).forEach(m=>{if(!m.seps){m.seps=[{id:'poker',name:'פוקר',icon:'♠️',amount:m.poker||0}];delete m.poker;(m.log||[]).forEach(e=>{if(e.type==='poker'){e.type='sep';e.sepId='poker'}})}m.log=m.log||[];m.cats=m.cats||[]});return s}
+/* total money = bank + bit + cash. If only the total changed, the difference goes to the bank */
+const ACCS=[['bank','בנק','🏦','#5b9df8'],['bit','ביט','📱','#3fc1c9'],['cash','מזומן','💵','#5ccb8e']];
+function fixWallet(w){const p=w.parts=Object.assign({bank:0,bit:0,cash:0},w.parts);p.bank=r2(p.bank+(w.amount||0)-(p.bank+p.bit+p.cash))}
+function pay(d,acc){if(!S.wallet.on||!d)return;const p=S.wallet.parts,k=p[acc]===undefined?'bank':acc;p[k]=r2(p[k]+d);S.wallet.amount=r2(p.bank+p.bit+p.cash)}
+function norm(s){s.wallet=s.wallet||{on:false,amount:0};Object.values(s.months).forEach(m=>{if(!m.seps){m.seps=[{id:'poker',name:'פוקר',icon:'♠️',amount:m.poker||0}];delete m.poker;(m.log||[]).forEach(e=>{if(e.type==='poker'){e.type='sep';e.sepId='poker'}})}m.log=m.log||[];m.cats=m.cats||[]});fixWallet(s.wallet);return s}
 function load(){try{const s=JSON.parse(localStorage.getItem(K));if(s&&s.months&&s.cur&&s.months[s.cur])return norm(s)}catch(e){}
- const k=mkey();return{cur:k,theme:'auto',wallet:{on:false,amount:0},months:{[k]:newMonth()}}}
+ const k=mkey();return{cur:k,theme:'auto',wallet:{on:false,amount:0,parts:{bank:0,bit:0,cash:0}},months:{[k]:newMonth()}}}
 let S=load(),lastId=null,tt;
 const M=()=>S.months[S.cur];
 function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}}
@@ -111,21 +117,22 @@ const planOn=k=>!!(S.plan&&S.pots&&S.pots.length&&k>=S.plan.start);
 const saveFor=sal=>{const p=S.plan;if(!p||!(sal>0))return 0;return Math.min(sal,Math.round(sal<p.thr?p.base*sal/p.thr:p.base+(sal-p.thr)*p.pct/100))};
 function splitPots(n){const o={},ps=S.pots,sum=ps.reduce((a,x)=>a+(+x.share||0),0);let left=n;ps.forEach((x,i)=>{const v=!sum?0:i===ps.length-1?left:Math.min(left,Math.round(n*(+x.share||0)/sum/10)*10);o[x.id]=r2(v);left=r2(left-v)});return o}
 /* safe to call again for the same month: only the difference from the last time is applied */
-function applySalary(k,sal,got){const m=S.months[k],t=got?sal:0;m.salary=sal;if(W())S.wallet.amount=r2(S.wallet.amount+t-(m.salIn||0));m.salIn=t;
+function applySalary(k,sal,got){const m=S.months[k],t=got?sal:0;m.salary=sal;pay(r2(t-(m.salIn||0)));m.salIn=t;
  if(planOn(k)){const w=splitPots(saveFor(t)),d=m.dep||{};S.pots.forEach(x=>{x.saved=r2((x.saved||0)+(w[x.id]||0)-(d[x.id]||0))});m.dep=w}}
 function week(){const m=S.months[mkey()];if(!m)return null;const cs=m.cats.filter(c=>c.wk&&c.cap>0);if(!cs.length)return null;
  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-d.getDay());const names=cs.map(c=>c.name);let sp=0;
  Object.values(S.months).forEach(x=>x.log.forEach(e=>{if(e.type==='cat'&&e.ts>=+d&&names.includes(e.name))sp+=e.amount}));
  const cap=cs.reduce((a,c)=>a+c.cap,0),wk=Math.round(cap*7/30.4/5)*5,mo=r2(cap-cs.reduce((a,c)=>a+c.amount,0));
  return{names,wk,left:r2(Math.min(wk-sp,mo)),byMonth:mo<wk-sp}}
+const split=()=>{const p=S.wallet.parts,t=ACCS.reduce((a,x)=>a+Math.max(0,p[x[0]]),0);return t>0?`<div class="spl" data-a="edw">${ACCS.map(x=>p[x[0]]>0?`<i style="width:${p[x[0]]/t*100}%;background:${x[3]}"></i>`:'').join('')}</div>`:''};
 const capCol=(a,c)=>a>c?'var(--er)':a>=c*.8?'var(--wa)':'var(--ok)';
-function entry(type,tg,amt,note){const m=M();amt=r2(amt);if(!amt)return;
- tg.amount=r2(tg.amount+amt);if(W())S.wallet.amount=r2(S.wallet.amount+(type==='sep'?amt:-amt));
- const e={id:uid(),type,name:tg.name,icon:tg.icon,amount:amt,note:(note||'').trim(),ts:Date.now()};if(type==='sep')e.sepId=tg.id;else e.catId=tg.id;
+function entry(type,tg,amt,note,acc='bank'){const m=M();amt=r2(amt);if(!amt)return;
+ tg.amount=r2(tg.amount+amt);pay(type==='sep'?amt:-amt,acc);
+ const e={id:uid(),type,name:tg.name,icon:tg.icon,amount:amt,note:(note||'').trim(),ts:Date.now()};if(W())e.acc=acc;if(type==='sep')e.sepId=tg.id;else e.catId=tg.id;
  m.log.unshift(e);lastId=e.id;save();render();const cw=type==='cat'&&amt>0&&tg.cap>0?(tg.amount>tg.cap?' · עברת את התקרה ב־'+money(tg.amount-tg.cap):tg.amount>=tg.cap*.8?' · נשאר '+money(tg.cap-tg.amount)+' עד התקרה':''):'';toast((type==='sep'?(amt>0?'רווח':'הפסד'):(amt>0?'נוסף':'הופחת'))+' '+money(amt)+' · '+e.name+cw)}
 function undo(id){const m=M(),i=m.log.findIndex(e=>e.id===id);if(i<0)return;const e=m.log[i];
  const t=e.type==='sep'?m.seps.find(x=>x.id===e.sepId):m.cats.find(c=>c.id===e.catId);
- if(t){t.amount=r2(t.amount-e.amount);if(W())S.wallet.amount=r2(S.wallet.amount+(e.type==='sep'?-e.amount:e.amount))}
+ if(t){t.amount=r2(t.amount-e.amount);pay(e.type==='sep'?-e.amount:e.amount,e.acc)}
  m.log.splice(i,1);save();render()}
 function toast(t){$('tm').textContent=t;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),5000)}
 $('tu').onclick=()=>{if(lastId)undo(lastId);lastId=null;$('toast').classList.remove('on')};
@@ -149,9 +156,9 @@ function render(){const m=M(),t=total(m),sal=m.salary,left=r2(sal-t),pct=sal>0?M
  ${m.cats.length?m.cats.map(c=>{const p=t>0?Math.round(c.amount/t*1000)/10:0;return`<div class="cat"><div class="ico">${c.icon}</div>
  <button class="sp" data-a="edc" data-id="${c.id}" style="text-align:start"><div class="nm">${esc(c.name)}</div>${c.cap>0?`<div class="mu">${money(c.amount)} מתוך ${money(c.cap)} · <span style="color:${capCol(c.amount,c.cap)}">${c.amount>c.cap?'חריגה של '+money(c.amount-c.cap):'נשאר '+money(c.cap-c.amount)}</span></div><div class="mini"><i style="width:${Math.max(0,Math.min(100,c.amount/c.cap*100))}%;background:${capCol(c.amount,c.cap)}"></i></div>`:`<div class="mu">${money(c.amount)} · ${p}% מההוצאות</div><div class="mini"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`}</button>
  <button class="add" data-a="addc" data-id="${c.id}">+ הוסף</button></div>`}).join(''):'<div class="empty">אין קטגוריות. הוסף את הראשונה.</div>'}</section>
- ${S.wallet.on?`<section class="card"><div class="row"><div class="sp"><div class="mu">💰 סך הכסף שיש לי</div>
- <div class="big ${S.wallet.amount<0?'neg':''}">${S.wallet.amount<0?'−':''}${money(S.wallet.amount)}</div><div class="mu">מתעדכן אוטומטית בכל הוצאה, רווח/הפסד ומשכורת שהתקבלה</div>${S.pots&&S.pots.length?`<div class="mu">מתוכם בקופות: ${money(S.pots.reduce((a,x)=>a+(x.saved||0),0))}</div>`:''}</div>
- <button class="ib" data-a="edw" aria-label="עריכה">✏️</button><button class="ib" data-a="hdw" aria-label="הסרה מהמסך">✕</button></div></section>`:''}
+ ${S.wallet.on?`<section class="card"><div class="row"><button class="sp" data-a="edw" style="text-align:start" aria-label="פירוט סך הכסף"><div class="mu">💰 סך הכסף שיש לי</div>
+ <div class="big ${S.wallet.amount<0?'neg':''}">${S.wallet.amount<0?'−':''}${money(S.wallet.amount)}</div><div class="mu">מתעדכן אוטומטית בכל הוצאה, רווח/הפסד ומשכורת שהתקבלה</div>${S.pots&&S.pots.length?`<div class="mu">מתוכם בקופות: ${money(S.pots.reduce((a,x)=>a+(x.saved||0),0))}</div>`:''}</button>
+ <button class="ib" data-a="edw" aria-label="עריכה">✏️</button><button class="ib" data-a="hdw" aria-label="הסרה מהמסך">✕</button></div>${split()}</section>`:''}
  ${S.plan&&S.pots?`<section class="card"><div class="row"><h2 class="sp">🎯 קופות החיסכון</h2><button class="ib" data-a="plan" aria-label="עריכת תוכנית החיסכון">✏️</button></div>
  ${S.pots.map(x=>{const g=+x.goal||0,p=g?Math.min(100,Math.max(0,x.saved/g*100)):0,ml=x.due?(+x.due.slice(0,4)-new Date().getFullYear())*12+ +x.due.slice(5)-1-new Date().getMonth():0;return`<button class="cat pot" data-a="edp" data-id="${x.id}"><div class="ico">${x.icon}</div><div class="sp"><div class="row"><span class="nm sp">${esc(x.name)}</span><span class="am">${money(x.saved)}</span></div>
  ${g?`<div class="mini"><i style="width:${p}%"></i></div>`:''}<div class="mu">${g?'יעד '+money(g)+(x.saved>=g?' · הושג 🎉':ml>0?` · עוד ${money(Math.ceil((g-x.saved)/ml))} לחודש עד ${mlabel(x.due)}`:''):'בלי יעד קבוע'}</div></div></button>`}).join('')}
@@ -163,7 +170,7 @@ function render(){const m=M(),t=total(m),sal=m.salary,left=r2(sal-t),pct=sal>0?M
  <button class="btn g" data-a="adds" style="width:100%;margin-bottom:12px">＋ נושא נפרד / סכום כסף כללי</button>
  <section class="card"><details><summary>יומן תנועות (${m.log.length})</summary>
  ${m.log.length?m.log.slice(0,200).map(e=>`<div class="lg"><span style="font-size:22px">${e.icon}</span><div class="sp"><b>${esc(e.name)}</b> <span class="${e.amount<0?'neg':e.type==='sep'?'pos':''}">${e.type==='sep'?signed(e.amount):(e.amount<0?'−':'+')+money(e.amount)}</span>
- <div class="mu">${esc(e.note)}${e.note?' · ':''}${new Date(e.ts).toLocaleString('he-IL',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})}</div></div>
+ <div class="mu">${esc(e.note)}${e.note?' · ':''}${new Date(e.ts).toLocaleString('he-IL',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})}${e.acc&&e.acc!=='bank'?' · '+(ACCS.find(x=>x[0]===e.acc)||[])[1]:''}</div></div>
  <button class="ib" data-a="del" data-id="${e.id}" aria-label="מחק תנועה">🗑️</button></div>`).join(''):'<div class="empty">עדיין אין תנועות</div>'}</details></section>
  <section class="card"><h2>גיבוי וניהול</h2><div class="acts" style="flex-wrap:wrap;margin-top:8px">
  <button class="btn g" data-a="exj">ייצוא JSON</button><button class="btn g" data-a="exc">ייצוא CSV</button>
@@ -181,9 +188,11 @@ const num=id=>{const v=parseFloat(String($(id).value).replace(',','.'));return i
 function amountSheet(title,cb,pk){sheet(`<h2>${title}</h2><label>סכום ב־${CUR}</label><input id="a" inputmode="decimal" placeholder="0" autofocus>
  <div class="q">${[10,20,50,100].map(n=>`<button data-q="${n}">+${n}</button>`).join('')}</div>
  <label>הערה (אופציונלי)</label><input id="n" placeholder="למה?" maxlength="80">
+ ${W()?`<label>${pk||'שולם מ־'}</label>${accSeg('pa','bank')}`:''}
  <div class="acts"><button class="btn g" data-a="x">ביטול</button><button class="btn" id="ok">שמירה</button></div>`);
  $('sh').querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{$('a').value=r2(num('a')+ +b.dataset.q)});
- $('ok').onclick=()=>{const v=Math.abs(num('a'));if(!v){$('a').focus();return}close();cb(v,$('n').value)};
+ const acc=segOn('pa');
+ $('ok').onclick=()=>{const v=Math.abs(num('a'));if(!v){$('a').focus();return}const k=acc();close();cb(v,$('n').value,k)};
  setTimeout(()=>$('a').focus(),60)}
 function catSheet(c){const isN=!c;let ic=c?c.icon:ICONS[0];
  sheet(`<h2>${isN?'קטגוריה חדשה':'עריכת קטגוריה'}</h2><label>שם</label><input id="cn" value="${esc(c?c.name:'')}" maxlength="30">
@@ -195,7 +204,7 @@ function catSheet(c){const isN=!c;let ic=c?c.icon:ICONS[0];
  $('sh').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{$('ci').value=b.dataset.i;$('sh').querySelectorAll('[data-i]').forEach(x=>x.classList.toggle('s',x===b))});
  $('ok').onclick=()=>{const nm=$('cn').value.trim();if(!nm){$('cn').focus();return}const m=M(),icn=first($('ci').value)||'📁',cap=Math.max(0,r2(num('cc'))),wk=$('cw').checked;
   if(isN){m.cats.push({id:uid(),name:nm,icon:icn,amount:0,cap,wk})}else{c.cap=cap;c.wk=wk;c.name=nm;c.icon=icn;
-   const na=r2(num('ca')),d=r2(na-c.amount);if(d){c.amount=na;if(W())S.wallet.amount=r2(S.wallet.amount-d);m.log.unshift({id:uid(),type:'cat',catId:c.id,name:nm,icon:icn,amount:d,note:'עריכה ישירה',ts:Date.now()})}
+   const na=r2(num('ca')),d=r2(na-c.amount);if(d){c.amount=na;pay(-d);m.log.unshift({id:uid(),type:'cat',catId:c.id,name:nm,icon:icn,amount:d,note:'עריכה ישירה',ts:Date.now()})}
    m.log.forEach(e=>{if(e.catId===c.id){e.name=nm;e.icon=icn}})}
   save();close();render()};
  if(!isN)$('dl').onclick=()=>confirmSheet(`למחוק את "${esc(c.name)}" ואת התנועות שלה?`,()=>{const m=M();m.cats=m.cats.filter(x=>x.id!==c.id);m.log=m.log.filter(e=>e.catId!==c.id);save();render()})}
@@ -221,7 +230,7 @@ function sepSheet(x){let ic=x.icon;
  <div class="acts"><button class="btn d" id="dl" style="flex:.6">מחיקה</button><button class="btn g" data-a="x">ביטול</button><button class="btn" id="ok">שמירה</button></div>`);
  $('sh').querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{$('si').value=b.dataset.i});
  $('ok').onclick=()=>{const nm=$('sn').value.trim();if(!nm){$('sn').focus();return}const m=M(),icn=first($('si').value)||'📁',na=r2(num('sa')),d=r2(na-x.amount);
-  x.name=nm;x.icon=icn;if(d){x.amount=na;if(W())S.wallet.amount=r2(S.wallet.amount+d);m.log.unshift({id:uid(),type:'sep',sepId:x.id,name:nm,icon:icn,amount:d,note:'עריכה ישירה',ts:Date.now()})}
+  x.name=nm;x.icon=icn;if(d){x.amount=na;pay(d);m.log.unshift({id:uid(),type:'sep',sepId:x.id,name:nm,icon:icn,amount:d,note:'עריכה ישירה',ts:Date.now()})}
   m.log.forEach(e=>{if(e.sepId===x.id){e.name=nm;e.icon=icn}});save();close();render()};
  $('dl').onclick=()=>confirmSheet(`למחוק לצמיתות את "${esc(x.name)}" ואת התנועות שלו? (אם רק רוצים להסתיר, השתמש ב־✕)`,()=>{const m=M();m.seps=m.seps.filter(z=>z.id!==x.id);m.log=m.log.filter(e=>e.sepId!==x.id);save();render()})}
 function addSheet(){const m=M(),hid=m.seps.filter(x=>x.hidden);
@@ -232,7 +241,7 @@ function addSheet(){const m=M(),hid=m.seps.filter(x=>x.hidden);
  ${S.wallet.on?'':`<label>💰 סכום הכסף שיש לי כרגע ב־${CUR}</label><input id="wa" inputmode="decimal" placeholder="0"><div class="acts"><button class="btn" id="mw">הוספת סך הכסף</button></div>`}
  <div class="acts"><button class="btn g" data-a="x">סגירה</button></div>`);
  $('mk').onclick=()=>{const nm=$('sn').value.trim();if(!nm){$('sn').focus();return}M().seps.push({id:uid(),name:nm,icon:first($('si').value)||'🎯',amount:0});save();close();render()};
- if($('mw'))$('mw').onclick=()=>{S.wallet={on:true,amount:r2(num('wa'))};save();close();render()}}
+ if($('mw'))$('mw').onclick=()=>{const v=r2(num('wa'));S.wallet={on:true,amount:v,parts:{bank:v,bit:0,cash:0}};save();close();render()}}
 function potSheet(x){sheet(`<h2>${x.icon} עריכת קופה</h2><label>שם</label><input id="pn" value="${esc(x.name)}" maxlength="30"><label>אייקון</label><input id="pi" value="${esc(x.icon)}" maxlength="16" autocomplete="off">
  <label>כמה יש בקופה ב־${CUR}</label><input id="ps" inputmode="decimal" value="${x.saved}"><div class="mu" style="margin-top:6px">הקופה היא חלק מסך הכסף, אז שינוי כאן לא משנה אותו.</div>
  <label>יעד ב־${CUR} (ריק = בלי יעד)</label><input id="pg" inputmode="decimal" value="${x.goal||''}"><label>עד מתי (אופציונלי)</label><input type="month" id="pd" value="${x.due||''}">
@@ -246,9 +255,21 @@ function planSheet(){const p=S.plan;sheet(`<h2>🎯 תוכנית החיסכון<
  $('ok').onclick=()=>{const sh=[...$('sh').querySelectorAll('[data-sh]')].map(i=>[i.dataset.sh,Math.max(0,parseFloat(i.value.replace(',','.'))||0)]),t=r2(sh.reduce((a,x)=>a+x[1],0));
   if(t!==100){$('le').textContent='החלוקה צריכה להסתכם ב־100%. כרגע: '+t+'%';return}
   p.base=Math.max(0,r2(num('lb')));p.thr=Math.max(0,r2(num('lt')));p.pct=Math.min(100,Math.max(0,num('lp')));sh.forEach(([id,v])=>{S.pots.find(x=>x.id===id).share=v});save();close();render()}}
-function walletSheet(){sheet(`<h2>💰 סך הכסף שיש לי</h2><label>סכום ב־${CUR}</label><input id="wa" inputmode="decimal" value="${S.wallet.amount}">
- <div class="acts"><button class="btn g" data-a="x">ביטול</button><button class="btn" id="ok">שמירה</button></div>`);
- $('ok').onclick=()=>{S.wallet.amount=r2(num('wa'));save();close();render()}}
+const accSeg=(id,sel)=>`<div class="seg" id="${id}">${ACCS.map(x=>`<button type="button" data-k="${x[0]}" class="${x[0]===sel?'s':''}">${x[2]} ${x[1]}</button>`).join('')}</div>`;
+function segOn(id){const el=$(id);if(!el)return()=>'bank';el.onclick=e=>{const b=e.target.closest('[data-k]');if(b)[...el.children].forEach(x=>x.classList.toggle('s',x===b))};return()=>el.querySelector('.s').dataset.k}
+const minus=n=>(n<0?'−':'')+money(n);
+function walletSheet(){const p=S.wallet.parts;sheet(`<h2>💰 סך הכסף שיש לי</h2><div class="big ${S.wallet.amount<0?'neg':''}">${minus(S.wallet.amount)}</div>${split()}
+ <div style="margin-top:8px">${ACCS.map(x=>`<button class="cat pot" data-acc="${x[0]}"><div class="ico">${x[2]}</div><div class="sp"><div class="nm"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${x[3]};margin-inline-end:7px"></i>${x[1]}</div><div class="mu">לחיצה לעדכון הסכום</div></div><span class="am ${p[x[0]]<0?'neg':''}" style="font-size:19px">${minus(p[x[0]])}</span></button>`).join('')}</div>
+ <div class="acts"><button class="btn g" id="mv">⇄ העברה</button><button class="btn" data-a="x">סגירה</button></div>`);
+ $('sh').querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>accSheet(b.dataset.acc));$('mv').onclick=moveSheet}
+function accSheet(k){const x=ACCS.find(a=>a[0]===k),p=S.wallet.parts;sheet(`<h2>${x[2]} ${x[1]}</h2><label>כמה כסף יש כאן ב־${CUR}</label><input id="wa" inputmode="decimal" value="${p[k]}">
+ <div class="acts"><button class="btn g" id="bk">חזרה</button><button class="btn" id="ok">שמירה</button></div>`);
+ $('bk').onclick=walletSheet;$('ok').onclick=()=>{pay(r2(num('wa')-p[k]),k);save();render();walletSheet()}}
+function moveSheet(){sheet(`<h2>⇄ העברה</h2><div class="mu">למשל משיכת מזומן או העברה מביט לבנק. סך הכסף לא משתנה.</div><label>מאיפה</label>${accSeg('mf','bank')}<label>לאן</label>${accSeg('mt','cash')}
+ <label>סכום ב־${CUR}</label><input id="wa" inputmode="decimal" placeholder="0"><div class="mu" id="me" style="color:var(--er);margin-top:6px"></div>
+ <div class="acts"><button class="btn g" id="bk">חזרה</button><button class="btn" id="ok">העברה</button></div>`);
+ const f=segOn('mf'),t=segOn('mt');$('bk').onclick=walletSheet;
+ $('ok').onclick=()=>{const v=Math.abs(r2(num('wa'))),e=!v?'צריך להזין סכום':f()===t()?'צריך לבחור שני מקומות שונים':v>S.wallet.parts[f()]?'אין שם מספיק כסף':'';if(e){$('me').textContent=e;return}pay(-v,f());pay(v,t());save();render();walletSheet()}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,m=M(),c=m.cats.find(x=>x.id===b.dataset.id),sp=m.seps.find(x=>x.id===b.dataset.id);
  if(a==='x')close();
  else if(a==='theme'){S.theme={auto:'light',light:'dark',dark:'auto'}[S.theme||'auto'];save();theme();render()}
@@ -265,8 +286,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
   ${W()||planOn(S.cur)?`<label style="display:flex;gap:10px;align-items:center;color:var(--tx)"><input type="checkbox" id="sg" ${m.salIn===0?'':'checked'} style="width:24px;min-height:24px"> המשכורת נכנסה לחשבון</label><div class="mu">${[W()?'הסכום יתווסף לסך הכסף':'',planOn(S.cur)?'החיסכון יתחלק לקופות':''].filter(Boolean).join(', ו')}. תיקון של הסכום יעדכן רק את ההפרש.</div>`:''}
   <div class="acts"><button class="btn g" data-a="x">ביטול</button><button class="btn" id="ok">שמירה</button></div>`);
   $('ok').onclick=()=>{m.salaryName=$('sn').value.trim()||'משכורת';const v=Math.max(0,r2(num('sa')));if($('sg'))applySalary(S.cur,v,$('sg').checked);else m.salary=v;save();close();render()}}
- else if(a==='sw'&&sp)amountSheet(sp.icon+' רווח · '+esc(sp.name),(v,n)=>entry('sep',sp,v,n));
- else if(a==='sl'&&sp)amountSheet(sp.icon+' הפסד · '+esc(sp.name),(v,n)=>entry('sep',sp,-v,n));
+ else if(a==='sw'&&sp)amountSheet(sp.icon+' רווח · '+esc(sp.name),(v,n,k)=>entry('sep',sp,v,n,k),'נכנס ל־');
+ else if(a==='sl'&&sp)amountSheet(sp.icon+' הפסד · '+esc(sp.name),(v,n,k)=>entry('sep',sp,-v,n,k));
  else if(a==='eds'&&sp)sepSheet(sp);
  else if(a==='hds'&&sp)confirmSheet(`להסיר את "${esc(sp.name)}" מהמסך? הנתונים נשמרים, ואפשר להחזיר אותו בכפתור ＋.`,()=>{sp.hidden=true;save();render()},'הסרה');
  else if(a==='adds')addSheet();
@@ -275,7 +296,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
  else if(a==='plan')planSheet();
  else if(a==='edp'){const x=S.pots.find(z=>z.id===b.dataset.id);if(x)potSheet(x)}
  else if(a==='hdw')confirmSheet('להסיר את סך הכסף מהמסך? הוא יפסיק להתעדכן, ואפשר להחזיר אותו בכפתור ＋.',()=>{S.wallet.on=false;save();render()},'הסרה');
- else if(a==='addc'&&c)amountSheet(c.icon+' '+esc(c.name)+' · הוספת הוצאה',(v,n)=>entry('cat',c,v,n));
+ else if(a==='addc'&&c)amountSheet(c.icon+' '+esc(c.name)+' · הוספת הוצאה',(v,n,k)=>entry('cat',c,v,n,k));
  else if(a==='edc'&&c)catSheet(c);
  else if(a==='newc')catSheet(null);
  else if(a==='del')undo(b.dataset.id);
