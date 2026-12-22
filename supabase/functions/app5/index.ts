@@ -42,7 +42,7 @@ function getMonth(S: any, key: string) {
     const prev = S.months[Object.keys(S.months).sort().pop() as string];
     const n = newMonth();
     if (prev) {
-      n.cats = prev.cats.map((c: any) => ({ id: uid(), name: c.name, icon: c.icon, amount: 0 }));
+      n.cats = prev.cats.map((c: any) => ({ id: uid(), name: c.name, icon: c.icon, amount: 0, cap: c.cap, wk: c.wk }));
       n.seps = prev.seps.map((x: any) => ({ id: x.id, name: x.name, icon: x.icon, amount: 0, hidden: x.hidden }));
       n.salary = prev.salary; n.salaryName = prev.salaryName;
     }
@@ -51,6 +51,47 @@ function getMonth(S: any, key: string) {
   }
   return S.months[key];
 }
+// ---------- savings plan (same rules as expenses.html) ----------
+const planOn = (S: any, k: string) => !!(S.plan && S.pots?.length && k >= S.plan.start);
+function saveFor(S: any, sal: number) {
+  const p = S.plan;
+  if (!p || !(sal > 0)) return 0;
+  return Math.min(sal, Math.round(sal < p.thr ? p.base * sal / p.thr : p.base + (sal - p.thr) * p.pct / 100));
+}
+function splitPots(S: any, n: number) {
+  const o: Record<string, number> = {}, ps: any[] = S.pots, sum = ps.reduce((a, x) => a + (+x.share || 0), 0);
+  let left = n;
+  ps.forEach((x, i) => {
+    const v = !sum ? 0 : i === ps.length - 1 ? left : Math.min(left, Math.round(n * (+x.share || 0) / sum / 10) * 10);
+    o[x.id] = r2(v); left = r2(left - v);
+  });
+  return o;
+}
+function applySalary(S: any, k: string, sal: number, got: boolean) {
+  const m = S.months[k], t = got ? sal : 0;
+  m.salary = sal;
+  if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount + t - (m.salIn || 0));
+  m.salIn = t;
+  if (planOn(S, k)) {
+    const w = splitPots(S, saveFor(S, t)), d = m.dep ?? {};
+    S.pots.forEach((x: any) => { x.saved = r2((x.saved || 0) + (w[x.id] || 0) - (d[x.id] || 0)); });
+    m.dep = w;
+  }
+}
+function week(S: any, tz: string) {
+  const m = S.months[monthKey(tz)];
+  const cs = (m?.cats ?? []).filter((c: any) => c.wk && c.cap > 0);
+  if (!cs.length) return undefined;
+  const today = localParts(Date.now(), tz).date;
+  const from = zoned(addDays(today, -new Date(today + "T12:00:00Z").getUTCDay()), "00:00", tz);
+  const names = cs.map((c: any) => c.name);
+  let sp = 0;
+  for (const x of Object.values(S.months) as any[]) for (const e of x.log) if (e.type === "cat" && e.ts >= from && names.includes(e.name)) sp += e.amount;
+  const cap = cs.reduce((a: number, c: any) => a + c.cap, 0), wk = Math.round(cap * 7 / 30.4 / 5) * 5;
+  const mo = r2(cap - cs.reduce((a: number, c: any) => a + c.amount, 0));
+  return { categories: names, weekly_allowance: wk, spent_this_week: r2(sp), left_in_monthly_caps: mo, left_this_week: r2(Math.min(wk - sp, mo)) };
+}
+const capInfo = (c: any) => c.cap > 0 ? { cap: c.cap, left_to_cap: r2(c.cap - c.amount), status: c.amount > c.cap ? "over" : c.amount >= c.cap * 0.8 ? "near" : "ok" } : {};
 async function getRow(id = USER) {
   const { data } = await sb.from("app_state").select("state,version").eq("user_id", id).maybeSingle();
   return data as { state: any; version: number } | null;
@@ -79,15 +120,23 @@ const find = (arr: any[], name: string) => {
   return arr.find((x) => x.name.toLowerCase() === q) ??
     arr.find((x) => x.name.toLowerCase().includes(q) || q.includes(x.name.toLowerCase()));
 };
-const summary = (S: any, key: string) => {
+const summary = (S: any, key: string, tz: string) => {
   const m = S.months[key];
   if (!m) return { month: key, note: "אין נתונים לחודש הזה" };
   const total = r2(m.cats.reduce((a: number, c: any) => a + c.amount, 0));
   return {
     month: key, salary: m.salary, total_spent: total, left: r2(m.salary - total),
-    categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount })),
+    categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount, ...capInfo(c) })),
     separate_from_budget: m.seps.map((x: any) => ({ name: x.name, balance: x.amount, shown: !x.hidden })),
     total_money: S.wallet.on ? S.wallet.amount : "לא מוגדר (לא מוצג באפליקציה)",
+    ...(key === monthKey(tz) ? { this_week: week(S, tz) } : {}),
+    ...(S.plan && S.pots ? {
+      savings: {
+        rule: `${S.plan.base} בסיס + ${S.plan.pct}% מכל שקל מעל ${S.plan.thr}, החל מחודש ${S.plan.start}`,
+        ...(planOn(S, key) ? { target_this_month: saveFor(S, m.salary), left_to_spend_after_savings: r2(m.salary - saveFor(S, m.salary) - total), salary_received: !!m.salIn } : {}),
+        pots: S.pots.map((x: any) => ({ name: x.name, saved: x.saved, goal: x.goal || undefined, due: x.due || undefined, share_percent: x.share })),
+      },
+    } : {}),
   };
 };
 
@@ -276,7 +325,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
       case "get_budget_summary": {
         const row = await getRow();
         const S = norm(row?.state ?? { months: {}, wallet: { on: false, amount: 0 } });
-        return summary(S, a.month || monthKey(tz));
+        return summary(S, a.month || monthKey(tz), tz);
       }
       case "add_expense": {
         const amt = r2(a.amount);
@@ -288,7 +337,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
           c.amount = r2(c.amount + amt);
           if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount - amt);
           m.log.unshift({ id: uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now() });
-          return { ok: true, category: c.name, category_total: c.amount, total_money: S.wallet.on ? S.wallet.amount : undefined };
+          return { ok: true, category: c.name, category_total: c.amount, ...capInfo(c), ...(c.wk ? { this_week: week(S, tz) } : {}), total_money: S.wallet.on ? S.wallet.amount : undefined };
         });
       }
       case "create_category":
@@ -330,6 +379,41 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
             return { ok: true };
           }
           return { error: "פעולה לא מוכרת" };
+        });
+      case "set_category_cap":
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, monthKey(tz));
+          const c = find(m.cats, a.category);
+          if (!c) return { error: `קטגוריה "${a.category}" לא קיימת. הקיימות: ${m.cats.map((x: any) => x.name).join(", ")}` };
+          if (typeof a.cap !== "number" || a.cap < 0) return { error: "תקרה לא תקינה" };
+          // the new cap also applies to months that were already opened ahead
+          for (const k of Object.keys(S.months)) if (k >= monthKey(tz)) for (const x of S.months[k].cats) if (x.name === c.name) x.cap = r2(a.cap);
+          return { ok: true, category: c.name, cap: a.cap || "בלי תקרה", spent: c.amount };
+        });
+      case "set_salary": {
+        const sal = r2(a.amount), k = a.month || monthKey(tz);
+        if (!(sal >= 0)) return { error: "סכום לא תקין" };
+        if (!/^\d{4}-\d{2}$/.test(k)) return { error: "month צריך להיות YYYY-MM" };
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, k);
+          applySalary(S, k, sal, a.received === true);
+          return { ok: true, month: k, salary: sal, received: a.received === true, saved_now: planOn(S, k) ? S.pots.map((x: any) => ({ name: x.name, added: m.dep?.[x.id] ?? 0, saved: x.saved })) : "תוכנית החיסכון עוד לא התחילה בחודש הזה", total_money: S.wallet.on ? S.wallet.amount : undefined };
+        });
+      }
+      case "update_pot":
+        return await mutate(tz, (S) => {
+          const x = find(S.pots ?? [], a.name);
+          if (!x) return { error: `אין קופה בשם "${a.name}". הקיימות: ${(S.pots ?? []).map((z: any) => z.name).join(", ")}` };
+          if (typeof a.change === "number") {
+            if (x.saved + a.change < 0) return { error: `יש בקופה רק ${x.saved}` };
+            x.saved = r2(x.saved + a.change);
+          }
+          if (typeof a.goal === "number") x.goal = Math.max(0, r2(a.goal));
+          if (typeof a.due === "string") {
+            if (a.due && !/^\d{4}-\d{2}$/.test(a.due)) return { error: "due צריך להיות YYYY-MM" };
+            x.due = a.due;
+          }
+          return { ok: true, name: x.name, saved: x.saved, goal: x.goal, due: x.due };
         });
       case "set_wallet":
         return await mutate(tz, (S) => {
@@ -375,6 +459,9 @@ const DECL = [
   fd("create_category", "יצירת קטגוריית תקציב חדשה.", { name: S_("STRING"), icon: S_("STRING", "אימוג'י") }, ["name"]),
   fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), note: S_("STRING") }, ["name", "amount"]),
   fd("manage_separate", "ניהול נושאים נפרדים מהתקציב: create (חדש), show (להחזיר למסך), hide (להסתיר, הנתונים נשמרים), delete (מחיקה לצמיתות, דורש confirmed=true).", { action: S_("STRING"), name: S_("STRING"), icon: S_("STRING"), confirmed: S_("BOOLEAN") }, ["action", "name"]),
+  fd("set_category_cap", "קביעת תקרה חודשית לקטגוריה. cap=0 מסיר את התקרה.", { category: S_("STRING"), cap: S_("NUMBER") }, ["category", "cap"]),
+  fd("set_salary", "קביעת המשכורת של חודש. received=true רק אם המשתמש אמר שהמשכורת כבר נכנסה לחשבון: אז היא מתווספת לסך הכסף והחיסכון מתחלק לקופות אוטומטית. קריאה חוזרת מעדכנת רק את ההפרש.", { amount: S_("NUMBER"), received: S_("BOOLEAN"), month: S_("STRING", "YYYY-MM, ברירת מחדל החודש הנוכחי") }, ["amount", "received"]),
+  fd("update_pot", "עדכון קופת חיסכון: change מוסיף (חיובי) או מושך (שלילי) סכום, goal קובע יעד, due קובע תאריך יעד YYYY-MM. הקופות הן חלק מסך הכסף ולכן זה לא משנה אותו.", { name: S_("STRING"), change: S_("NUMBER"), goal: S_("NUMBER"), due: S_("STRING") }, ["name"]),
   fd("set_wallet", "סך הכסף הכללי של המשתמש: set (קובע סכום ומציג) או hide (מסתיר ומפסיק לעדכן). מתעדכן אוטומטית עם כל הוצאה/רווח.", { action: S_("STRING"), amount: S_("NUMBER") }, ["action"]),
   fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
   fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
@@ -403,6 +490,9 @@ async function chat(messages: { role: string; text: string }[], now: string, tz:
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
 - סך הכסף הכללי מתעדכן אוטומטית. אפשר לקבוע או להסתיר אותו עם set_wallet.
+- לקטגוריות יש תקרה חודשית. אם אחרי הוצאה status הוא near או over, ציין זאת במשפט קצר ובלי הטפות.
+- שאלות כמו "אפשר להזמין אוכל?" או "כמה נשאר לי השבוע?": קרא ל-get_budget_summary וענה לפי this_week.left_this_week ולפי התקרה של הקטגוריה.
+- תוכנית חיסכון: כשהמשתמש אומר שנכנסה משכורת, קרא ל-set_salary עם received=true ודווח כמה נכנס לכל קופה. אל תרשום משכורת גם עם set_wallet, כי זה יספור אותה פעמיים.
 - אם חסר פרט חיוני (למשל איזו קטגוריה), שאל שאלה קצרה אחת.
 אירועים קבועים ועיצוב:
 - אירוע חוזר ("כל יום ראשון בשש", "כל שבועיים", "כל חודש", "כל 3 ימים") נוצר בקריאה אחת עם recurrence, לא בכמה אירועים נפרדים. start_at הוא המופע הראשון. אם המשתמש אמר "עד תאריך" שים until, אחרת לתמיד (בלי until). אם לא ברור מאיזה תאריך מתחילים, התחל מהמופע הקרוב.
