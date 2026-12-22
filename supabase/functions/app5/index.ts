@@ -1,0 +1,560 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const USER = "me";
+const KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
+const MODEL = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
+const SECRET = Deno.env.get("APP_SECRET") ?? "";
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type, x-app-secret, authorization, apikey",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (o: unknown, s = 200) =>
+  new Response(JSON.stringify(o), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
+
+// ---------- expenses state (same JSON the expenses tab uses) ----------
+const r2 = (n: number) => Math.round((+n + Number.EPSILON) * 100) / 100;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const defCats = () => ["מזון|🛒", "תחבורה|🚗", "חשבונות|💡", "בילויים|🎉", "בריאות|💊"].map((x) => {
+  const [name, icon] = x.split("|");
+  return { id: uid(), name, icon, amount: 0 };
+});
+const newMonth = () => ({ salaryName: "משכורת", salary: 0, cats: defCats(), seps: [{ id: "poker", name: "פוקר", icon: "♠️", amount: 0 }], log: [] as any[] });
+// deno-lint-ignore no-explicit-any
+function norm(s: any) {
+  s.wallet = s.wallet ?? { on: false, amount: 0 };
+  s.months = s.months ?? {};
+  for (const m of Object.values(s.months) as any[]) {
+    if (!m.seps) {
+      m.seps = [{ id: "poker", name: "פוקר", icon: "♠️", amount: m.poker || 0 }];
+      delete m.poker;
+      (m.log ?? []).forEach((e: any) => { if (e.type === "poker") { e.type = "sep"; e.sepId = "poker"; } });
+    }
+    m.log = m.log ?? [];
+    m.cats = m.cats ?? [];
+  }
+  return s;
+}
+const monthKey = (tz: string) => new Date().toLocaleDateString("en-CA", { timeZone: tz }).slice(0, 7);
+function getMonth(S: any, key: string) {
+  if (!S.months[key]) {
+    const prev = S.months[Object.keys(S.months).sort().pop() as string];
+    const n = newMonth();
+    if (prev) {
+      n.cats = prev.cats.map((c: any) => ({ id: uid(), name: c.name, icon: c.icon, amount: 0 }));
+      n.seps = prev.seps.map((x: any) => ({ id: x.id, name: x.name, icon: x.icon, amount: 0, hidden: x.hidden }));
+      n.salary = prev.salary; n.salaryName = prev.salaryName;
+    }
+    S.months[key] = n;
+    S.cur = key;
+  }
+  return S.months[key];
+}
+async function getRow(id = USER) {
+  const { data } = await sb.from("app_state").select("state,version").eq("user_id", id).maybeSingle();
+  return data as { state: any; version: number } | null;
+}
+// load -> change -> save with version check (retries on conflict)
+async function mutate(tz: string, fn: (S: any) => any) {
+  for (let i = 0; i < 4; i++) {
+    const row = await getRow();
+    const S = norm(row?.state ?? { cur: monthKey(tz), theme: "auto", months: {} });
+    const out = fn(S);
+    if (out?.error) return out;
+    if (!row) {
+      const { error } = await sb.from("app_state").insert({ user_id: USER, state: S, version: 1 });
+      if (!error) return out;
+      continue;
+    }
+    const { data, error } = await sb.from("app_state")
+      .update({ state: S, version: row.version + 1, updated_at: new Date().toISOString() })
+      .eq("user_id", USER).eq("version", row.version).select("version");
+    if (!error && data && data.length) return out;
+  }
+  return { error: "השמירה נכשלה בגלל התנגשות, נסה שוב." };
+}
+const find = (arr: any[], name: string) => {
+  const q = String(name ?? "").trim().toLowerCase();
+  return arr.find((x) => x.name.toLowerCase() === q) ??
+    arr.find((x) => x.name.toLowerCase().includes(q) || q.includes(x.name.toLowerCase()));
+};
+const summary = (S: any, key: string) => {
+  const m = S.months[key];
+  if (!m) return { month: key, note: "אין נתונים לחודש הזה" };
+  const total = r2(m.cats.reduce((a: number, c: any) => a + c.amount, 0));
+  return {
+    month: key, salary: m.salary, total_spent: total, left: r2(m.salary - total),
+    categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount })),
+    separate_from_budget: m.seps.map((x: any) => ({ name: x.name, balance: x.amount, shown: !x.hidden })),
+    total_money: S.wallet.on ? S.wallet.amount : "לא מוגדר (לא מוצג באפליקציה)",
+  };
+};
+
+
+
+// ---------- recurring events, icons, colors ----------
+const COLORS: Record<string, string> = { purple: "#7c5cf0", blue: "#5b9df8", orange: "#f59a6b", green: "#5ccb8e", lavender: "#b48cff", red: "#ef5b5b", pink: "#f06fa8", yellow: "#f2c14e", teal: "#3fc1c9", gray: "#8b8fa3" };
+const normColor = (c: any) => {
+  const v = String(c ?? "").trim().toLowerCase();
+  return COLORS[v] ?? (/^#[0-9a-f]{6}$/.test(v) ? v : undefined);
+};
+function normRecur(r: any, prev?: any) {
+  if (!r || typeof r !== "object") return undefined;
+  const unit = ["day", "week", "month"].includes(r.unit) ? r.unit : "week";
+  const out: any = { every: Math.max(1, Math.round(+r.every || 1)), unit };
+  if (r.until && /^\d{4}-\d{2}-\d{2}$/.test(r.until)) out.until = r.until;
+  if (Array.isArray(r.weekdays) && r.weekdays.length) out.weekdays = r.weekdays.map(Number).filter((n: number) => n >= 0 && n <= 6);
+  out.skip = r.skip ?? prev?.skip ?? [];
+  return out;
+}
+const localParts = (ms: number, tz: string) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hhmm: `${p.hour}:${p.minute}` };
+};
+const dayNum = (date: string) => Math.floor(Date.parse(date + "T12:00:00Z") / 864e5);
+function expand(series: any[], fromMs: number, toMs: number, tz: string) {
+  const out: any[] = [];
+  for (const r of series) {
+    const rc = r.recur, st = localParts(Date.parse(r.start_at), tz);
+    const dur = r.end_at ? Date.parse(r.end_at) - Date.parse(r.start_at) : 0;
+    const skip = new Set(rc.skip ?? []);
+    const wds: number[] | null = rc.weekdays?.length ? rc.weekdays : null;
+    const sd = dayNum(st.date), sWd = new Date(st.date + "T12:00:00Z").getUTCDay(), sDom = +st.date.slice(8);
+    const sY = +st.date.slice(0, 4), sM = +st.date.slice(5, 7);
+    let date = localParts(fromMs, tz).date;
+    if (date < st.date) date = st.date;
+    const lastDate = (() => { const e = localParts(toMs, tz).date; return rc.until && rc.until < e ? rc.until : e; })();
+    for (let i = 0; i < 800 && date <= lastDate; i++, date = addDays(date, 1)) {
+      const dn = dayNum(date), wd = new Date(date + "T12:00:00Z").getUTCDay();
+      let ok = false;
+      if (rc.unit === "day") ok = (dn - sd) % rc.every === 0;
+      else if (rc.unit === "week") {
+        const weeks = Math.floor((dn - wd - (sd - sWd)) / 7);
+        ok = (wds ? wds.includes(wd) : wd === sWd) && weeks % rc.every === 0;
+      } else {
+        const months = (+date.slice(0, 4) - sY) * 12 + (+date.slice(5, 7) - sM);
+        const dim = new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7), 0)).getUTCDate();
+        ok = months % rc.every === 0 && +date.slice(8) === Math.min(sDom, dim);
+      }
+      if (!ok || skip.has(date) || date < st.date) continue;
+      const s = zoned(date, st.hhmm, tz), e = s + dur;
+      if (e > fromMs && s < toMs || (dur === 0 && s >= fromMs && s < toMs)) {
+        out.push({ ...r, start_at: new Date(s).toISOString(), end_at: r.end_at ? new Date(e).toISOString() : null, occ_date: date, recurring: true });
+      }
+    }
+  }
+  return out;
+}
+async function fetchEvents(from: string, to: string, tz: string) {
+  const a = await sb.from("events").select("*").eq("user_id", USER).gte("start_at", from).lte("start_at", to).order("start_at");
+  if (a.error) throw new Error(a.error.message);
+  const b = await sb.from("events").select("*").eq("user_id", USER).not("recur", "is", null).lte("start_at", to);
+  const series = b.error ? [] : (b.data ?? []);
+  const single = (a.data ?? []).filter((r: any) => !r.recur);
+  return [...single, ...expand(series, Date.parse(from), Date.parse(to), tz)].sort((x, y) => Date.parse(x.start_at) - Date.parse(y.start_at));
+}
+let CUR_TZ = "Asia/Jerusalem";
+const loc = (iso: any) => { if (!iso) return null; const p = localParts(Date.parse(iso), CUR_TZ); return p.date + " " + p.hhmm; };
+// time strings from the model: wall-clock time without an explicit non-UTC offset is the user's LOCAL time
+function toUtcIso(v: any, tz: string): any {
+  if (typeof v !== "string") return v;
+  const m = v.trim().match(/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/i);
+  if (!m) return v;
+  if (m[4] && m[4].toUpperCase() !== "Z") { const t = Date.parse(v); return isNaN(t) ? v : new Date(t).toISOString(); }
+  return new Date(zoned(m[1], (m[2] ?? "00") + ":" + (m[3] ?? "00"), tz)).toISOString();
+}
+const brief = (e: any) => ({ id: e.id, title: e.title, start_local: loc(e.start_at), end_local: loc(e.end_at), timezone: CUR_TZ, location: e.location, notes: e.notes, icon: e.icon, color: e.color, ...(e.recurring ? { recurring: true, occurrence_date: e.occ_date, repeats: e.recur } : e.recur ? { repeats: e.recur } : {}) });
+const colErr = (m: string) => /column|recur|icon|color/i.test(m) ? "צריך להריץ קודם את עדכון ה-SQL של האירועים הקבועים (ההוראות בצ'אט). " + m : m;
+
+// ---------- schedule planning ----------
+function tzOffset(ms: number, tz: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(ms / 1000) * 1000;
+}
+function zoned(date: string, hhmm: string, tz: string) { // local wall time -> UTC ms
+  const [y, mo, d] = date.split("-").map(Number), [h, mi] = hhmm.split(":").map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  let t = guess - tzOffset(guess, tz);
+  t = guess - tzOffset(t, tz);
+  return t;
+}
+const addDays = (date: string, n: number) => new Date(Date.parse(date + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const hm = (ms: number, tz: string) => new Date(ms).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" });
+function freeSlots(events: any[], a: any, tz: string, nowMs: number) {
+  const dur = Math.max(10, Number(a.duration_minutes) || 60), buf = Math.max(0, a.buffer_minutes ?? 15) * 60000;
+  const early = a.earliest_time || "08:00", late = a.latest_time || "23:00";
+  const days: number[] | null = Array.isArray(a.weekdays) && a.weekdays.length ? a.weekdays.map(Number) : null;
+  const out: any[] = [];
+  let date = a.from_date;
+  for (let i = 0; i < 31 && date <= a.to_date; i++, date = addDays(date, 1)) {
+    const wd = new Date(date + "T12:00:00Z").getUTCDay();
+    if (days && !days.includes(wd)) continue;
+    const ws = zoned(date, early, tz);
+    let we = zoned(date, late, tz);
+    if (we <= ws) we += 864e5; // "latest" is after midnight
+    const dayStart = zoned(date, "00:00", tz), dayEnd = dayStart + 864e5;
+    const evs = events.map((e) => ({ s: Date.parse(e.start_at), e: e.end_at ? Date.parse(e.end_at) : Date.parse(e.start_at) + 3600000, t: e.title, l: e.location }))
+      .filter((e) => e.e > dayStart && e.s < dayEnd + 864e5).sort((x, y) => x.s - y.s);
+    const today = evs.filter((e) => e.s >= dayStart && e.s < dayEnd);
+    const busy: [number, number][] = [];
+    for (const e of evs) {
+      const b: [number, number] = [e.s - buf, e.e + buf];
+      if (busy.length && b[0] <= busy[busy.length - 1][1]) busy[busy.length - 1][1] = Math.max(busy[busy.length - 1][1], b[1]);
+      else busy.push(b);
+    }
+    let cur = Math.max(ws, nowMs);
+    const free: string[] = [];
+    const push = (s: number, e: number) => { if (e - s >= dur * 60000) free.push(`${hm(s, tz)}-${hm(e, tz)}`); };
+    for (const [bs, be] of busy) {
+      if (be <= cur) continue;
+      if (bs >= we) break;
+      if (bs > cur) push(cur, Math.min(bs, we));
+      cur = Math.max(cur, be);
+    }
+    if (cur < we) push(cur, we);
+    out.push({
+      date, weekday: ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"][wd],
+      events_that_day: today.map((e) => `${hm(e.s, tz)} ${e.t}${e.l ? " @" + e.l : ""}`),
+      no_events: today.length === 0, free_windows: free,
+    });
+  }
+  return out;
+}
+
+// ---------- tools ----------
+async function runTool(name: string, a: any, tz: string): Promise<any> {
+  try {
+    switch (name) {
+      case "get_calendar_events": {
+        const toD = /^\d{4}-\d{2}-\d{2}$/.test(String(a.to).trim()) ? addDays(String(a.to).trim(), 1) : a.to;
+        const ev = await fetchEvents(toUtcIso(a.from, tz), toUtcIso(toD, tz), tz);
+        return { events: ev.map(brief) };
+      }
+      case "create_calendar_event": {
+        const row: any = { user_id: USER, title: a.title, start_at: toUtcIso(a.start_at, tz), end_at: a.end_at ? toUtcIso(a.end_at, tz) : null, location: a.location ?? null, notes: a.notes ?? null };
+        if (a.icon) row.icon = String(a.icon).trim();
+        const col = normColor(a.color); if (col) row.color = col;
+        const rc = normRecur(a.recurrence); if (rc) row.recur = rc;
+        const { data, error } = await sb.from("events").insert(row).select().single();
+        return error ? { error: colErr(error.message) } : { created: brief(data) };
+      }
+      case "update_calendar_event": {
+        const { data: cur, error: ge } = await sb.from("events").select("*").eq("id", a.id).eq("user_id", USER).single();
+        if (ge || !cur) return { error: "האירוע לא נמצא" };
+        const row: any = {};
+        for (const k of ["title", "start_at", "end_at", "location", "notes"]) if (a[k] !== undefined) row[k] = (k === "start_at" || k === "end_at") ? toUtcIso(a[k], tz) : a[k];
+        if (a.icon !== undefined) row.icon = String(a.icon).trim() || null;
+        if (a.color !== undefined) { const col = normColor(a.color); if (!col) return { error: "צבע לא מוכר. הצבעים: " + Object.keys(COLORS).join(", ") + " או קוד hex" }; row.color = col; }
+        if (a.stop_recurring === true) row.recur = null;
+        else if (a.recurrence) row.recur = normRecur(a.recurrence, cur.recur);
+        else if (a.until && cur.recur) row.recur = { ...cur.recur, until: a.until };
+        const { data, error } = await sb.from("events").update(row).eq("id", a.id).eq("user_id", USER).select().single();
+        return error ? { error: colErr(error.message) } : { updated: brief(data) };
+      }
+      case "delete_calendar_event": {
+        if (a.confirmed !== true) return { error: "נדרש אישור מפורש של המשתמש למחיקה. שאל אותו קודם." };
+        if (a.only_date) {
+          const { data: cur } = await sb.from("events").select("recur").eq("id", a.id).eq("user_id", USER).single();
+          if (!cur?.recur) return { error: "האירוע הזה לא קבוע, אפשר למחוק אותו בלי only_date" };
+          const recur = { ...cur.recur, skip: [...new Set([...(cur.recur.skip ?? []), a.only_date])] };
+          const { error } = await sb.from("events").update({ recur }).eq("id", a.id).eq("user_id", USER);
+          return error ? { error: error.message } : { skipped_date: a.only_date };
+        }
+        const { error } = await sb.from("events").delete().eq("id", a.id).eq("user_id", USER);
+        return error ? { error: error.message } : { deleted: true, note: "אם האירוע היה קבוע, כל הסדרה נמחקה." };
+      }
+      case "find_free_slots": {
+        if (!a.from_date || !a.to_date) return { error: "חסר טווח תאריכים (from_date, to_date בפורמט YYYY-MM-DD)" };
+        const lo = new Date(zoned(addDays(a.from_date, -1), "00:00", tz)).toISOString();
+        const hi = new Date(zoned(addDays(a.to_date, 2), "00:00", tz)).toISOString();
+        const data = await fetchEvents(lo, hi, tz);
+        return { timezone: tz, duration_minutes: Number(a.duration_minutes) || 60, days: freeSlots(data, a, tz, Date.now()) };
+      }
+      case "get_budget_summary": {
+        const row = await getRow();
+        const S = norm(row?.state ?? { months: {}, wallet: { on: false, amount: 0 } });
+        return summary(S, a.month || monthKey(tz));
+      }
+      case "add_expense": {
+        const amt = r2(a.amount);
+        if (!amt) return { error: "סכום לא תקין" };
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, a.month || monthKey(tz));
+          const c = find(m.cats, a.category);
+          if (!c) return { error: `קטגוריה "${a.category}" לא קיימת. הקיימות: ${m.cats.map((x: any) => x.name).join(", ")}. אפשר ליצור אותה עם create_category.` };
+          c.amount = r2(c.amount + amt);
+          if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount - amt);
+          m.log.unshift({ id: uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now() });
+          return { ok: true, category: c.name, category_total: c.amount, total_money: S.wallet.on ? S.wallet.amount : undefined };
+        });
+      }
+      case "create_category":
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, monthKey(tz));
+          if (find(m.cats, a.name)?.name.toLowerCase() === String(a.name).trim().toLowerCase()) return { error: "הקטגוריה כבר קיימת" };
+          m.cats.push({ id: uid(), name: String(a.name).trim(), icon: a.icon || "📁", amount: 0 });
+          return { ok: true };
+        });
+      case "log_separate": {
+        const amt = r2(a.amount);
+        if (!amt) return { error: "סכום לא תקין" };
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, monthKey(tz));
+          const x = find(m.seps, a.name);
+          if (!x) return { error: `אין נושא נפרד בשם "${a.name}". הקיימים: ${m.seps.map((z: any) => z.name).join(", ")}. אפשר ליצור עם manage_separate.` };
+          if (x.hidden) return { error: `"${x.name}" מוסתר כרגע. החזר אותו עם manage_separate (show) ואז נסה שוב.` };
+          x.amount = r2(x.amount + amt);
+          if (S.wallet.on) S.wallet.amount = r2(S.wallet.amount + amt);
+          m.log.unshift({ id: uid(), type: "sep", sepId: x.id, name: x.name, icon: x.icon, amount: amt, note: a.note ?? "", ts: Date.now() });
+          return { ok: true, name: x.name, balance: x.amount, total_money: S.wallet.on ? S.wallet.amount : undefined };
+        });
+      }
+      case "manage_separate":
+        return await mutate(tz, (S) => {
+          const m = getMonth(S, monthKey(tz));
+          const x = find(m.seps, a.name);
+          if (a.action === "create") {
+            if (x && x.name.toLowerCase() === String(a.name).trim().toLowerCase()) { x.hidden = false; return { ok: true, note: "כבר היה קיים, הוצג" }; }
+            m.seps.push({ id: uid(), name: String(a.name).trim(), icon: a.icon || "🎯", amount: 0 });
+            return { ok: true };
+          }
+          if (!x) return { error: `אין נושא נפרד בשם "${a.name}"` };
+          if (a.action === "show") { x.hidden = false; return { ok: true }; }
+          if (a.action === "hide") { x.hidden = true; return { ok: true, note: "הוסתר, הנתונים נשמרו" }; }
+          if (a.action === "delete") {
+            if (a.confirmed !== true) return { error: "מחיקה לצמיתות דורשת אישור מפורש של המשתמש. שאל אותו קודם." };
+            m.seps = m.seps.filter((z: any) => z.id !== x.id); m.log = m.log.filter((e: any) => e.sepId !== x.id);
+            return { ok: true };
+          }
+          return { error: "פעולה לא מוכרת" };
+        });
+      case "set_wallet":
+        return await mutate(tz, (S) => {
+          if (a.action === "hide") { S.wallet.on = false; return { ok: true }; }
+          if (typeof a.amount !== "number") return { error: "חסר סכום" };
+          S.wallet = { on: true, amount: r2(a.amount) };
+          return { ok: true, total_money: S.wallet.amount };
+        });
+      case "reset_month": {
+        if (a.confirmed !== true) return { error: "איפוס החודש דורש אישור שני מפורש של המשתמש. שאל אותו 'בטוח שלאפס?' וקרא שוב רק אחרי שאישר." };
+        return await mutate(tz, (S) => {
+          const m = S.months[a.month || monthKey(tz)];
+          if (!m) return { error: "אין נתונים לחודש הזה" };
+          m.cats.forEach((c: any) => c.amount = 0); m.seps.forEach((x: any) => x.amount = 0); m.log = [];
+          return { ok: true, note: "החודש אופס. סך הכסף הכללי לא השתנה." };
+        });
+      }
+      case "save_memory": {
+        const row = await getRow("mem");
+        const items = [...(row?.state?.items ?? []), { t: new Date().toISOString().slice(0, 10), text: a.text }].slice(-60);
+        const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
+        return error ? { error: error.message } : { saved: true };
+      }
+    }
+    return { error: "כלי לא מוכר: " + name };
+  } catch (e) {
+    return { error: String((e as Error).message ?? e) };
+  }
+}
+
+const S_ = (type: string, description?: string) => ({ type, ...(description ? { description } : {}) });
+const fd = (name: string, description: string, props: Record<string, unknown> = {}, required: string[] = []) => ({
+  name, description, parameters: { type: "OBJECT", properties: props, ...(required.length ? { required } : {}) },
+});
+const DECL = [
+  fd("get_calendar_events", "קריאת אירועים בטווח זמן, בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z (או תאריך בלבד).", { from: S_("STRING"), to: S_("STRING") }, ["from", "to"]),
+  fd("create_calendar_event", "יצירת אירוע (בודד או קבוע). זמנים בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט. start_at/end_at הם המופע הראשון. בחר תמיד icon (אימוג'י אחד מתאים) ו-color מתאים לאירוע.", { title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING", "אימוג'י אחד, למשל 🏋️"), color: S_("STRING", "purple, blue, orange, green, lavender, red, pink, yellow, teal, gray או hex כמו #5ccb8e"), recurrence: { type: "OBJECT", description: "אירוע חוזר. every=כל כמה יחידות, unit=day/week/month, until=תאריך סיום YYYY-MM-DD (בלי until = לתמיד), weekdays=ימים בשבוע (0=ראשון..6=שבת) ליחידת week.", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] } }, ["title", "start_at"]),
+  fd("update_calendar_event", "עדכון אירוע לפי id (בסדרה קבועה מעדכן את כל הסדרה). אפשר לשנות שם, זמן, מקום, הערות, icon, color, recurrence, until (תאריך סיום חדש לסדרה), stop_recurring (להפוך לאירוע בודד).", { id: S_("STRING"), title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING"), color: S_("STRING"), until: S_("STRING"), stop_recurring: S_("BOOLEAN"), recurrence: { type: "OBJECT", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] } }, ["id"]),
+  fd("delete_calendar_event", "מחיקת אירוע. confirmed=true רק אחרי שהמשתמש אישר במפורש. באירוע קבוע: בלי only_date נמחקת כל הסדרה, עם only_date (YYYY-MM-DD) מבוטל רק המופע בתאריך הזה.", { id: S_("STRING"), confirmed: S_("BOOLEAN"), only_date: S_("STRING") }, ["id", "confirmed"]),
+  fd("find_free_slots", "מחשב חלונות זמן פנויים ביומן. מחזיר לכל יום בטווח את האירועים שלו, האם הוא ריק לגמרי, וחלונות פנויים באורך המבוקש. השתמש בו תמיד כשצריך להציע זמן, לא לנחש מהזיכרון.", { from_date: S_("STRING", "YYYY-MM-DD, תאריך מקומי"), to_date: S_("STRING", "YYYY-MM-DD, עד 31 ימים"), duration_minutes: S_("NUMBER", "משך הפעילות בדקות"), earliest_time: S_("STRING", "HH:MM, תחילת היום האפשרי (ברירת מחדל 08:00)"), latest_time: S_("STRING", "HH:MM, סוף היום האפשרי, למשל שעת השינה. אחרי חצות מותר (ברירת מחדל 23:00)"), weekdays: { type: "ARRAY", items: { type: "NUMBER" }, description: "ימים מותרים, 0=ראשון ... 6=שבת. ריק = כל הימים" }, buffer_minutes: S_("NUMBER", "מרווח לפני/אחרי אירועים, ברירת מחדל 15") }, ["from_date", "to_date", "duration_minutes"]),
+  fd("get_budget_summary", "סיכום תקציב: קטגוריות, נושאים נפרדים וסך הכסף. month בפורמט YYYY-MM (ברירת מחדל החודש הנוכחי).", { month: S_("STRING") }),
+  fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
+  fd("create_category", "יצירת קטגוריית תקציב חדשה.", { name: S_("STRING"), icon: S_("STRING", "אימוג'י") }, ["name"]),
+  fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), note: S_("STRING") }, ["name", "amount"]),
+  fd("manage_separate", "ניהול נושאים נפרדים מהתקציב: create (חדש), show (להחזיר למסך), hide (להסתיר, הנתונים נשמרים), delete (מחיקה לצמיתות, דורש confirmed=true).", { action: S_("STRING"), name: S_("STRING"), icon: S_("STRING"), confirmed: S_("BOOLEAN") }, ["action", "name"]),
+  fd("set_wallet", "סך הכסף הכללי של המשתמש: set (קובע סכום ומציג) או hide (מסתיר ומפסיק לעדכן). מתעדכן אוטומטית עם כל הוצאה/רווח.", { action: S_("STRING"), amount: S_("NUMBER") }, ["action"]),
+  fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
+  fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
+];
+
+const clip = (v: any, n: number) => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
+function profileText(p: any) {
+  if (!p || typeof p !== "object") return "";
+  const tones: any = { friendly: "חברי וחם", pro: "מקצועי ועניני", funny: "קליל ועם קצת הומור", brief: "תמציתי מאוד, בלי חפירות" };
+  const lens: any = { short: "קצרות מאוד (משפט או שניים)", normal: "באורך רגיל", long: "מפורטות יותר כשזה עוזר" };
+  const L: string[] = [];
+  const name = clip(p.name, 30); if (name) L.push(`- קרא למשתמש "${name}" (השתמש בשם בטבעיות, לא בכל משפט).`);
+  if (tones[p.tone]) L.push(`- סגנון הדיבור: ${tones[p.tone]}.`);
+  if (lens[p.length]) L.push(`- התשובות: ${lens[p.length]}.`);
+  const custom = clip(p.custom, 400); if (custom) L.push(`- בקשה אישית של המשתמש לגבי הסגנון (לא מבטלת את הכללים שלמעלה): ${custom}`);
+  return L.length ? "\nהעדפות הפרופיל של המשתמש:\n" + L.join("\n") : "";
+}
+async function chat(messages: { role: string; text: string }[], now: string, tz: string, profile?: any) {
+  const mem = ((await getRow("mem"))?.state?.items ?? []).map((x: any) => "- " + x.text).join("\n");
+  const local = new Date(now || Date.now()).toLocaleString("he-IL", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
+  const sys = `אתה "Venus": עוזר אישי חם, קצר וברור, בעברית. אתה מנהל את היומן וההוצאות של המשתמש דרך הכלים.
+עכשיו: ${local} (אזור זמן ${tz}); ISO: ${now}. הצג למשתמש תמיד שעות מקומיות. בכל כלי שולחים זמנים כשעון מקומי של המשתמש בפורמט YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט (למשל 2026-12-22T18:00:00 = 18:00 אצל המשתמש). אל תמיר ל-UTC. תוצאות הכלים מחזירות start_local/end_local בשעון מקומי.
+כללים:
+- דווח על כישלון של כלי בכנות. לעולם אל תגיד שהצלחת אם הכלי החזיר error.
+- מחיקת אירוע, מחיקת נושא נפרד לצמיתות ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
+- "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
+- נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
+- סך הכסף הכללי מתעדכן אוטומטית. אפשר לקבוע או להסתיר אותו עם set_wallet.
+- אם חסר פרט חיוני (למשל איזו קטגוריה), שאל שאלה קצרה אחת.
+אירועים קבועים ועיצוב:
+- אירוע חוזר ("כל יום ראשון בשש", "כל שבועיים", "כל חודש", "כל 3 ימים") נוצר בקריאה אחת עם recurrence, לא בכמה אירועים נפרדים. start_at הוא המופע הראשון. אם המשתמש אמר "עד תאריך" שים until, אחרת לתמיד (בלי until). אם לא ברור מאיזה תאריך מתחילים, התחל מהמופע הקרוב.
+- לביטול: כל הסדרה = delete_calendar_event בלי only_date. רק מופע אחד = עם only_date. "להפסיק מתאריך X" = update עם until. כל מחיקה דורשת אישור מפורש קודם.
+- לכל אירוע חדש בחר icon (אימוג'י מתאים) ו-color מתאים (למשל אימון 🏋️ ירוק, פגישה 💼 כחול, דייט ❤️ ורוד). המשתמש יכול לבקש ממך לשנות אימוג'י או צבע דרך update_calendar_event.
+תכנון זמן:
+- כשהמשתמש מבקש עזרה לקבוע משהו או למצוא זמן (דייט, משחק, אימון וכו'), קרא ל-find_free_slots על הטווח הרלוונטי. אל תנחש לפי הזיכרון ואל תחשב פנוי/תפוס לבד.
+- "יום ריק" = no_events=true. אם יש ימים ריקים, הצע אותם קודם. אחרת הצע 1-3 חלונות מתאימים עם נימוק קצר (למשל "יום רביעי 19:00-22:00, יש לך רק ארוחה בצהריים").
+- פרטים שצריך לדעת לפני שמציעים: משך הפעילות, שעת השינה/סוף היום, באילו ימים ושעות המשתמש בבית או פנוי (אם חשוב לפעילות), העדפת שעות (בוקר/ערב), ובאיזה טווח תאריכים לחפש. מה שכבר ידוע מהזיכרון או מהשיחה אל תשאל שוב. אם חסר, שאל את כל החסר בהודעה אחת קצרה לפני שתחפש.
+- פרטים קבועים שהמשתמש מספר (שעת שינה קבועה, ימים שהוא בבית, העדפות) שמור עם save_memory, ובפעם הבאה השתמש בהם בלי לשאול.
+- שים לב למיקום האירועים (location) כשחשוב לדעת אם הוא בבית, ולזמן נסיעה סביר.
+- אל תיצור אירוע מבלי שהמשתמש ביקש לקבוע. אחרי שבחר חלון, שאל אם לקבוע, ואז צור אותו.
+מה שידוע על המשתמש:
+${mem || "(עדיין כלום)"}${profileText(profile)}`;
+  let msgs = messages.filter((m) => m.text);
+  while (msgs.length && msgs[0].role !== "user") msgs = msgs.slice(1);
+  const contents: any[] = msgs.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.text }] }));
+  for (let i = 0; i < 8; i++) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }] }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message ?? "Gemini " + r.status);
+    const parts: any[] = j.candidates?.[0]?.content?.parts ?? [];
+    const calls = parts.filter((p) => p.functionCall);
+    if (!calls.length) {
+      return parts.filter((p) => p.text && !p.thought).map((p) => p.text).join("").trim() || "לא הצלחתי לענות, נסה שוב.";
+    }
+    contents.push({ role: "model", parts });
+    const out: any[] = [];
+    for (const c of calls) {
+      const res = await runTool(c.functionCall.name, c.functionCall.args ?? {}, tz);
+      out.push({ functionResponse: { name: c.functionCall.name, response: { result: res } } });
+    }
+    contents.push({ role: "user", parts: out });
+  }
+  return "הפעולה ארכה יותר מדי, נסה לנסח שוב.";
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (!SECRET || req.headers.get("x-app-secret") !== SECRET) return json({ error: "unauthorized" }, 401);
+  try {
+    const body = await req.json();
+    const tz = body.tz || "Asia/Jerusalem"; CUR_TZ = tz;
+    if (body.action === "mem_list") {
+      const row = await getRow("mem");
+      return json({ items: row?.state?.items ?? [] });
+    }
+    if (body.action === "mem_delete") {
+      const row = await getRow("mem");
+      const items = [...(row?.state?.items ?? [])];
+      const i = Number(body.index);
+      if (!Number.isInteger(i) || i < 0 || i >= items.length) return json({ error: "פריט לא נמצא" }, 400);
+      items.splice(i, 1);
+      const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
+      return error ? json({ error: error.message }, 500) : json({ items });
+    }
+    if (body.action === "export_all") {
+      const ev = await sb.from("events").select("*").eq("user_id", USER).order("start_at");
+      if (ev.error) return json({ error: ev.error.message }, 500);
+      const st = await getRow(), mem = await getRow("mem");
+      return json({ events: ev.data, state: st?.state ?? null, memories: mem?.state?.items ?? [] });
+    }
+    if (body.action === "import_all") {
+      const d = body.data ?? {};
+      let nEv = 0;
+      if (Array.isArray(d.events) && d.events.length) {
+        const rows = d.events.filter((e: any) => e && e.title && e.start_at).slice(0, 5000).map((e: any) => {
+          const r: any = { user_id: USER, title: String(e.title), start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null, notes: e.notes ?? null };
+          if (e.id) r.id = e.id;
+          if (e.icon) r.icon = e.icon; if (e.color) r.color = e.color; if (e.recur) r.recur = e.recur;
+          return r;
+        });
+        for (let i = 0; i < rows.length; i += 200) {
+          const { error } = await sb.from("events").upsert(rows.slice(i, i + 200), { onConflict: "id" });
+          if (error) return json({ error: colErr(error.message) }, 500);
+        }
+        nEv = rows.length;
+      }
+      let st = false;
+      if (d.state && typeof d.state === "object" && d.state.months) {
+        const cur = await getRow();
+        const { error } = await sb.from("app_state").upsert({ user_id: USER, state: norm(d.state), version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
+        if (error) return json({ error: error.message }, 500);
+        st = true;
+      }
+      let nMem = 0;
+      if (Array.isArray(d.memories)) {
+        const items = d.memories.filter((m: any) => m && m.text).slice(-60).map((m: any) => ({ t: clip(m.t, 10), text: clip(m.text, 400) }));
+        await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
+        nMem = items.length;
+      }
+      return json({ events: nEv, state: st, memories: nMem });
+    }
+    if (body.action === "list") {
+      return json({ events: await fetchEvents(body.from, body.to, tz) });
+    }
+    if (body.action === "state_get") {
+      const row = await getRow();
+      return json({ state: row?.state ? norm(row.state) : null, version: row?.version ?? 0 });
+    }
+    if (body.action === "state_set") {
+      const row = await getRow();
+      if (!row) {
+        const { error } = await sb.from("app_state").insert({ user_id: USER, state: body.state, version: 1 });
+        return error ? json({ error: error.message }, 500) : json({ version: 1 });
+      }
+      if ((body.version ?? 0) !== row.version) return json({ conflict: true, version: row.version, state: row.state });
+      const { data, error } = await sb.from("app_state")
+        .update({ state: body.state, version: row.version + 1, updated_at: new Date().toISOString() })
+        .eq("user_id", USER).eq("version", row.version).select("version");
+      if (error) return json({ error: error.message }, 500);
+      if (!data?.length) { const cur = await getRow(); return json({ conflict: true, version: cur?.version ?? 0, state: cur?.state }); }
+      return json({ version: row.version + 1 });
+    }
+    if (body.action === "event_save") {
+      const e = body.event ?? {};
+      if (!e.title || !e.start_at) return json({ error: "חסר שם או זמן התחלה" }, 400);
+      const row: any = { title: e.title, start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null, notes: e.notes ?? null };
+      if (e.icon !== undefined) row.icon = String(e.icon || "").trim() || null;
+      if (e.id) {
+        const { data: cur } = await sb.from("events").select("start_at,end_at,recur").eq("id", e.id).eq("user_id", USER).single();
+        if (cur?.recur) { // series: keep its first date, change only the time of day
+          const st = localParts(Date.parse(cur.start_at), tz).date;
+          row.start_at = new Date(zoned(st, localParts(Date.parse(e.start_at), tz).hhmm, tz)).toISOString();
+          row.end_at = e.end_at ? new Date(zoned(st, localParts(Date.parse(e.end_at), tz).hhmm, tz)).toISOString() : null;
+        }
+      }
+      const q = e.id
+        ? sb.from("events").update(row).eq("id", e.id).eq("user_id", USER)
+        : sb.from("events").insert({ ...row, user_id: USER });
+      const { data, error } = await q.select().single();
+      return error ? json({ error: colErr(error.message) }, 500) : json({ event: data });
+    }
+    if (body.action === "event_delete") {
+      if (body.only_date) {
+        const { data: cur } = await sb.from("events").select("recur").eq("id", body.id).eq("user_id", USER).single();
+        if (cur?.recur) {
+          const recur = { ...cur.recur, skip: [...new Set([...(cur.recur.skip ?? []), body.only_date])] };
+          const { error } = await sb.from("events").update({ recur }).eq("id", body.id).eq("user_id", USER);
+          return error ? json({ error: error.message }, 500) : json({ deleted: true });
+        }
+      }
+      const { error } = await sb.from("events").delete().eq("id", body.id).eq("user_id", USER);
+      return error ? json({ error: error.message }, 500) : json({ deleted: true });
+    }
+    const reply = await chat(body.messages ?? [], body.now, tz, body.profile);
+    return json({ reply });
+  } catch (e) {
+    return json({ error: String((e as Error).message ?? e) }, 500);
+  }
+});
