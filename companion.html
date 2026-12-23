@@ -1020,7 +1020,7 @@ function here(){var r=rect();if(!r.width)return null;return{x:r.left+r.width*.49
 
 /* ---------- backgrounds ---------- */
 var IMG={},want={},cache={};
-function need(n){if(IMG[n]||want[n])return;want[n]=1;var m=new Image();m.onload=function(){IMG[n]=m;cache={};homeC=null;if(window.themeThumbs)themeThumbs()};m.onerror=function(){want[n]='x';load();layout();homeC=null;lastP=-1};m.src=n==='classic'?classicUrl():n+'.jpg'}
+function need(n){if(IMG[n]||want[n])return;want[n]=1;var m=new Image();m.onload=function(){IMG[n]=m;cache={};homeC=null;if(window.themeThumbs)themeThumbs()};var alt=['.jpeg','.JPG','.JPEG'];m.onerror=function(){if(n!=='classic'&&alt.length){m.src=n+alt.shift();return}want[n]='x';load();layout();homeC=null;lastP=-1};m.src=n==='classic'?classicUrl():n+'.jpg'}
 function classicUrl(){var m=/url\(["']?(.*?)["']?\)/.exec(document.body.style.backgroundImage||'');return m?m[1]:''}
 function lakeOK(){return P.bg!=='classic'&&want['lake-day']!=='x'&&want['lake-night']!=='x'}
 function bgReady(){return lakeOK()?!!(IMG['lake-day']&&IMG['lake-night']):true}
