@@ -63,6 +63,17 @@ body.chatting .stage{width:min(100vw,calc(23dvh*1.139))}
 body.chatting #log{display:flex}
 body.chatting #hero{flex:none}
 .dots{display:inline-flex;gap:5px;align-items:center;height:20px;padding:0 2px}.dots i{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.6;display:block;animation:hop 1.7s infinite}.dots i:nth-child(2){animation-delay:.18s}.dots i:nth-child(3){animation-delay:.36s}@keyframes hop{0%{transform:translateY(0)}8.8%{transform:translateY(-6px)}17.6%,100%{transform:translateY(0)}}.msg.live{opacity:.8}
+.think{align-self:flex-end;max-width:86%;border-radius:20px;border-end-end-radius:6px;padding:10px 14px;font-size:14.5px;line-height:1.45}
+.thH{display:flex;align-items:center;gap:8px;font-weight:600;min-height:22px}
+.think.run .thH b{font-weight:600;background:linear-gradient(90deg,currentColor 35%,var(--pu) 50%,currentColor 65%) 0 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:thS 2.2s linear infinite}@keyframes thS{from{background-position:100% 0}to{background-position:0 0}}
+.thR{display:flex;gap:9px;margin-top:8px;animation:thI .3s ease both}@keyframes thI{from{opacity:0;transform:translateY(5px)}}
+.thM{flex:none;width:17px;height:17px;margin-top:2px;border-radius:50%;border:2px solid var(--pu);border-top-color:transparent;animation:thW .8s linear infinite;box-sizing:border-box}@keyframes thW{to{transform:rotate(360deg)}}
+.thR.ok .thM,.thR.no .thM{animation:none;border:0;background:var(--pu);color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700;line-height:1}.thR.ok .thM::after{content:'\2713'}.thR.no .thM{background:#c0563f}.thR.no .thM::after{content:'!'}
+.thR small{display:block;font-size:13px;opacity:.78}
+button.thT{align-self:flex-end;max-width:86%;display:flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;margin-bottom:-4px;border:0;border-radius:18px;font:inherit;font-size:13.5px;color:var(--ink);cursor:pointer}
+.thT i{width:7px;height:7px;border-inline-end:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-1px,-1px);transition:transform .2s}.thT[aria-expanded=true] i{transform:rotate(-45deg) translate(1px,-1px)}
+.think.old{margin-bottom:-2px}.think.old .thR:first-child{margin-top:0}.think.old .thR{animation:none}
+@media (prefers-reduced-motion:reduce){.think.run .thH b,.thM{animation-duration:4s}.thR{animation:none}}
 .msg{max-width:86%;padding:10px 14px;border-radius:20px;white-space:pre-wrap;word-wrap:break-word}
 .me{align-self:flex-start;background:linear-gradient(135deg,var(--pu),var(--pu2));color:#fff;border-end-start-radius:6px}
 .ai{align-self:flex-end;border-end-end-radius:6px}
@@ -664,6 +675,17 @@ async function api(body){
   if(!res.ok||data.error) throw new Error(res.status===401?'הסיסמה שגויה.':String(data.error||res.status));
   return data;
 }
+/* chat with live steps: the server sends each step as it happens */
+async function apiChat(body,onStep){
+  var url=load('fn_url'),secret=load('fn_secret');
+  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({stream:true,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom}},body))});
+  if(!res.ok||!res.body||!/event-stream/.test(res.headers.get('content-type')||'')){var d={};try{d=await res.json()}catch(e){}if(!res.ok||d.error)throw new Error(res.status===401?'הסיסמה שגויה.':String(d.error||res.status));return d}
+  var rd=res.body.getReader(),dec=new TextDecoder(),buf='',out=null;
+  function eat(){var i;while((i=buf.indexOf('\n\n'))>=0){var ln=buf.slice(0,i);buf=buf.slice(i+2);if(ln.indexOf('data: ')!==0)continue;
+    var e=JSON.parse(ln.slice(6));if(e.type==='error')throw new Error(e.error);if(e.type==='reply')out={reply:e.text};else try{onStep(e)}catch(x){}}}
+  for(;;){var r=await rd.read();if(r.done)break;buf+=dec.decode(r.value,{stream:true});eat()}
+  if(!out)throw new Error('החיבור נקטע באמצע. כדאי לבדוק אם הפעולה בוצעה לפני שמנסים שוב.');
+  return out}
 var tt;function toast(m){var t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},4200)}
 
 /* tabs */
@@ -706,7 +728,15 @@ function live(t){if(conv&&t){if(window.starIntro)starIntro.heard();var cs=$('cvS
   if(!t){if(liveEl){liveEl.remove();liveEl=null}if(!history.length)document.body.classList.remove('chatting');return}
   if(!liveEl){liveEl=el('div','msg me live');liveEl.dir='auto';log.appendChild(liveEl)}liveEl.textContent=t;document.body.classList.add('chatting');log.scrollTop=log.scrollHeight}
 function heard(e){var f='',p='';for(var i=0;i<e.results.length;i++){var r=e.results[i];if(r.isFinal)f+=r[0].transcript;else p+=r[0].transcript}return{f:f,p:p}}
-function render(){liveEl=null;log.textContent='';history.forEach(function(m){addMsg(m.role==='user'?'me':'ai',m.text)});document.body.classList.toggle('chatting',history.length>0)}
+function thRow(st){var r=el('div','thR'),t=el('div','');r.appendChild(el('span','thM'));t.appendChild(el('span','',st.text));t.dir='auto';r.appendChild(t);st.el=r;thDone(st);return r}
+function thDone(st){if(st.ok===undefined||!st.el)return;st.el.classList.add(st.ok?'ok':'no');if(st.result){var x=el('small','',st.result);x.dir='auto';st.el.lastChild.appendChild(x)}}
+function thOld(m){var n=m.steps.length,b=el('button','thT glass'),box=el('div','think glass old');b.type='button';
+  b.appendChild(el('span','',(n===1?'שלב אחד':n+' שלבים')+' · '+(m.secs<2?'שנייה':m.secs+' שניות')));b.appendChild(el('i',''));
+  m.steps.forEach(function(s){box.appendChild(thRow(s))});
+  function set(){box.hidden=!m.open;box.style.display=m.open?'':'none';b.setAttribute('aria-expanded',m.open?'true':'false')}set();
+  b.onclick=function(){m.open=!m.open;set();if(m.open)box.scrollIntoView({block:'nearest',behavior:'smooth'})};
+  log.appendChild(b);log.appendChild(box)}
+function render(){liveEl=null;log.textContent='';history.forEach(function(m){if(m.steps&&m.steps.length)thOld(m);addMsg(m.role==='user'?'me':'ai',m.text)});document.body.classList.toggle('chatting',history.length>0)}
 async function sendText(text){
   var out=null;
   text=(text||'').trim();if(!text||busy)return null;
@@ -714,9 +744,16 @@ async function sendText(text){
   try{if(TTS&&!conv)TTS.cancel()}catch(e){}
   busy=true;history.push({role:'user',text:text});arch('user',text);render();
   var wait=addMsg('ai','');wait.innerHTML='<span class="dots"><i></i><i></i><i></i></span>';
+  var steps=[],box=null,t0=Date.now();
+  function onStep(e){
+    if(e.type==='step'){
+      if(!box){box=el('div','think glass run');var h=el('div','thH');h.appendChild(el('b','','חושב…'));box.appendChild(h);wait.replaceWith(box);wait=box}
+      var st={id:e.id,text:e.text};steps.push(st);box.appendChild(thRow(st));if(conv&&$('cvSub'))$('cvSub').textContent=e.text}
+    else if(e.type==='done'){steps.forEach(function(s){if(s.id===e.id){s.ok=e.ok;s.result=e.result;thDone(s)}})}
+    log.scrollTop=log.scrollHeight}
   try{
-    var d=await api({messages:history.slice(-20),now:new Date().toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone});
-    wait.remove();out=d.reply;history.push({role:'assistant',text:d.reply});arch('assistant',d.reply);render();dirty={cal:true,exp:true};if(P.auto&&!conv&&out)speak(out,function(){},true);
+    var d=await apiChat({messages:history.slice(-20).map(function(m){return{role:m.role,text:m.text}}),now:new Date().toISOString(),tz:Intl.DateTimeFormat().resolvedOptions().timeZone},onStep);
+    wait.remove();out=d.reply;history.push({role:'assistant',text:d.reply,steps:steps,secs:Math.round((Date.now()-t0)/1000)});arch('assistant',d.reply);render();dirty={cal:true,exp:true};if(P.auto&&!conv&&out)speak(out,function(){},true);
   }catch(e){wait.remove();log.appendChild(el('div','err',e.message==='Failed to fetch'?'לא הצלחתי להתחבר לשרת.':'שגיאה: '+e.message))}
   saveH();busy=false;return out;
 }
