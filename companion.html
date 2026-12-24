@@ -808,7 +808,7 @@ function msgMenu(e,m,old){
     if(!navigator.share||!o.text&&!o.files){said(b,m.text&&await copyT(m.text)?'הועתק, אפשר להדביק':'לא ניתן להעביר כאן');return}
     try{await navigator.share(o);if(d.open)d.close()}catch(x){if(x&&x.name==='AbortError'){if(d.open)d.close()}else said(b,m.text&&await copyT(m.text)?'הועתק, אפשר להדביק':'לא הצלחתי להעביר')}});
   if(!old&&m.role==='user')it('edit','עריכה ושליחה מחדש',function(){d.close();if(m.files&&m.files.length){att=m.files.slice();drawTray()}setMode('kb');input.value=m.text;input.oninput();input.focus()});
-  if(!old&&m.role!=='user'&&TTS&&!conv){if(TTS.speaking)it('stop','עצירת ההקראה',function(){hush();d.close()});else it('say','הקראה',function(){d.close();speak(m.text,function(){},true)})}
+  if(!old&&m.role!=='user'&&!conv){if(elStop||TTS&&TTS.speaking)it('stop','עצירת ההקראה',function(){hush();d.close()});else it('say','הקראה',function(){d.close();elUnlock();speak(m.text,function(){},true)})}
   d.onclose=function(){d.textContent=''};d.appendChild(c);d.appendChild(menu);d.onclick=function(v){if(armed&&!menu.contains(v.target))d.close()};
   d.addEventListener('pointerdown',function(){armed=true});setTimeout(function(){armed=true},700);
   d.showModal();
@@ -908,7 +908,7 @@ async function sendText(text){
   }catch(e){wait.remove();log.appendChild(el('div','err',e.message==='Failed to fetch'?'לא הצלחתי להתחבר לשרת.':'שגיאה: '+e.message))}
   saveH();busy=false;return out;
 }
-form.onsubmit=function(e){e.preventDefault();if(busy)return;if(att.some(function(a){return a.load})){toast('רגע, הקובץ עוד נטען.');return}var t=input.value;input.value='';input.style.height='auto';sendText(t)};
+form.onsubmit=function(e){e.preventDefault();if(P.auto)elUnlock();if(busy)return;if(att.some(function(a){return a.load})){toast('רגע, הקובץ עוד נטען.');return}var t=input.value;input.value='';input.style.height='auto';sendText(t)};
 input.oninput=function(){input.style.height='auto';input.style.height=Math.min(input.scrollHeight,110)+'px'};
 
 /* input mode: microphone / keyboard / conversation — the purple highlight follows the mode */
@@ -939,13 +939,13 @@ function pickVoice(){if(!TTS)return;var v=TTS.getVoices();heVoice=null;for(var i
 if(TTS){pickVoice();if(TTS.addEventListener)TTS.addEventListener('voiceschanged',pickVoice)}
 function endConv(msg){if(!conv&&!convBusy)return;conv=false;convBusy=false;
   try{if(convRec){convRec.onend=null;convRec.abort()}}catch(e){}
-  try{if(TTS)TTS.cancel()}catch(e){}
+  hush();
   if(window.starIntro)starIntro.stop();
   live('');cstat('');if(msg)toast(msg);if(mode==='wave')setMode('mic')}
 function startConv(){
   if(!SR){toast('זיהוי קול לא נתמך בדפדפן הזה.');return}
-  setMode('wave');conv=true;convBusy=false;if(window.starIntro)starIntro.play();
-  try{if(TTS){TTS.cancel();var u=new SpeechSynthesisUtterance(' ');u.volume=0;TTS.speak(u)}}catch(e){}
+  elUnlock();setMode('wave');conv=true;convBusy=false;if(window.starIntro)starIntro.play();
+  try{if(TTS){var u=new SpeechSynthesisUtterance(' ');u.volume=0;TTS.speak(u)}}catch(e){}
   convListen()}
 function convListen(){
   if(!conv||convBusy)return;cstat('מקשיב…');
@@ -963,10 +963,42 @@ async function convHear(t){
   var cs=$('cvSub');if(cs)cs.textContent=String(reply).slice(0,220);
   speak(reply,function(){if(!conv)return;convBusy=false;convListen()})}
 function chosenVoice(){if(!TTS||!P.voice)return null;var v=TTS.getVoices();for(var i=0;i<v.length;i++)if(v[i].voiceURI===P.voice)return v[i];return null}
-var spk=0;function hush(){spk++;try{if(TTS)TTS.cancel()}catch(e){}}
-function speak(text,done,force){
-  var my=++spk;  var t=String(text).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/[*_`#>~|]/g,' ').replace(/\s+/g,' ').trim();
-  if(!TTS||!t){done();return}
+/* ElevenLabs voice: the server makes the audio, the key never reaches the phone. Any problem falls back to the iPhone voice */
+var EL0='54VrwgCiq9f5XaDtdWNK',elA=null,elOk=false,elWarn=0,elStop=null;
+if(!P.elSet){P.elSet=1;P.voice='el';P.elId=P.elId||EL0;saveP()}
+var EL_ERR={no_key:'כדי לשמוע את הקול החדש צריך לשמור ב-Supabase את המפתח ELEVENLABS_API_KEY.',bad_key:'ElevenLabs לא קיבל את המפתח או שחסרה לו הרשאה.',quota:'נגמרה המכסה של ElevenLabs.',plan:'הקול הזה דורש תוכנית בתשלום ב-ElevenLabs.',voice:'ElevenLabs לא מצא את הקול. כדאי לבדוק את ה-Voice ID.'};
+function useEl(){return P.voice==='el'&&!!P.elId}
+/* iPhone lets a page play sound later only if this player was started by a tap */
+function elUnlock(){if(!useEl()||elOk)return;if(!elA){elA=new Audio();elA.preload='auto';elA.setAttribute('playsinline','')}
+  try{var b=new Uint8Array(44+800),v=new DataView(b.buffer),w=function(o,s){for(var i=0;i<s.length;i++)b[o+i]=s.charCodeAt(i)};w(0,'RIFF');v.setUint32(4,836,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,800,true);b.fill(128,44);
+    elA.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));var p=elA.play();if(p)p.then(function(){elOk=true},function(){})}catch(e){}}
+function elParts(t){var s=t.replace(/₪/g,' שקלים').replace(/ · /g,', ').match(/[^.!?\n]+[.!?]*(?=\s|$)|\S+/g)||[t],o=[];
+  s.forEach(function(x){x=x.trim();if(!x)return;var l=o.length-1,max=l===0?60:280;if(l>=0&&(o[l].length<25||o[l].length+x.length<max))o[l]+=' '+x;else o.push(x)});return o}
+async function elFetch(t){var c=new AbortController(),k=setTimeout(function(){c.abort()},25000);
+  try{var r=await fetch(load('fn_url'),{method:'POST',signal:c.signal,headers:{'Content-Type':'application/json','x-app-secret':load('fn_secret')},body:JSON.stringify({action:'tts',text:t,voice:P.elId})});
+    if(!r.ok||!/audio/.test(r.headers.get('content-type')||'')){var d={};try{d=await r.json()}catch(e){}throw new Error(d.error||'failed')}
+    return await r.blob()}finally{clearTimeout(k)}}
+function elPlay(blob,alive){return new Promise(function(ok,no){if(!elA)elA=new Audio();var u=URL.createObjectURL(blob),g=null,a=elA;
+  function end(e){clearTimeout(g);a.onended=a.onerror=a.onpause=null;elStop=null;URL.revokeObjectURL(u);e?no(e):ok()}
+  elStop=function(){try{a.pause()}catch(e){}end()};
+  a.onended=function(){end()};a.onerror=function(){end(new Error('play'))};
+  a.src=u;a.playbackRate=a.defaultPlaybackRate=P.rate||1;try{a.preservesPitch=a.webkitPreservesPitch=true}catch(e){}
+  g=setTimeout(function(){try{a.pause()}catch(e){}end()},Math.max(15000,blob.size/16000*1000/(P.rate||1)*1.6+4000));
+  var p=a.play();if(p)p.catch(function(e){if(alive())end(e)})})}
+async function elSpeak(t,my,force,done,back){
+  var ps=elParts(t),i=0,alive=function(){return my===spk&&(conv||force)};
+  try{var nx=elFetch(ps[0]);
+    for(;i<ps.length;i++){var b=await nx;if(!alive())return;
+      if(i+1<ps.length){nx=elFetch(ps[i+1]);nx.catch(function(){})}
+      if(!force)cstat('מדבר…');await elPlay(b,alive);if(!alive())return}
+    done()}
+  catch(e){if(!alive())return;var m=EL_ERR[e.message]||'הקול של ElevenLabs לא זמין כרגע.';if(Date.now()-elWarn>60000){elWarn=Date.now();toast(m+' בינתיים מדבר הקול של האייפון.')}back(ps.slice(i).join(' '))}}
+var spk=0;function hush(){spk++;if(elStop)elStop();try{if(TTS)TTS.cancel()}catch(e){}}
+function speak(text,done,force,phone){
+  hush();var my=++spk;  var t=String(text).replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/[*_`#>~|]/g,' ').replace(/\s+/g,' ').trim();
+  if(!t){done();return}
+  if(!phone&&useEl()){elSpeak(t,my,force,done,function(rest){speak(rest,done,force,true)});return}
+  if(!TTS){done();return}
   if(!force)cstat('מדבר…');
   var parts=t.match(/[^.!?\n]+[.!?]*/g)||[t],i=0,fin=false;
   var guard=setTimeout(function(){if(!fin){fin=true;try{TTS.cancel()}catch(e){}done()}},Math.max(8000,t.length*140));
@@ -979,7 +1011,7 @@ document.addEventListener('visibilitychange',function(){if(document.hidden)endCo
 document.querySelector('.stage').onclick=function(){if(!conv)startConv()};
 $('cvX').onclick=function(){endConv()};
 $('wave').onclick=function(){if(conv){endConv();return}startConv()};
-$('mic').onclick=function(){
+$('mic').onclick=function(){if(P.auto)elUnlock();
   if(conv)endConv();
   if(mode==='mic'&&listening){stopListening();return}
   setMode('mic');startListening();
@@ -1289,13 +1321,14 @@ tog(c,'sound','סאונד באנימציה');
   hint(c,'ההגדרות האלה נשלחות לבוט עם כל הודעה.');
 
   c=card('קול');lab(c,'קול הבוט');var sel=mk('select');c.appendChild(sel);
-  function fillV(){var vs=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(function(v){return /^he/i.test(v.lang)});sel.textContent='';var o=mk('option','','ברירת מחדל');o.value='';sel.appendChild(o);vs.forEach(function(v){var o=mk('option','',v.name);o.value=v.voiceURI;sel.appendChild(o)});sel.value=P.voice}
+  function fillV(){var vs=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(function(v){return /^he/i.test(v.lang)});sel.textContent='';var e0=mk('option','','ElevenLabs (קול טבעי)');e0.value='el';sel.appendChild(e0);var o=mk('option','','קול האייפון');o.value='';sel.appendChild(o);vs.forEach(function(v){var o=mk('option','',v.name);o.value=v.voiceURI;sel.appendChild(o)});sel.value=P.voice}
   fillV();try{speechSynthesis.addEventListener('voiceschanged',fillV)}catch(e){}
-  sel.onchange=function(){P.voice=sel.value;saveP()};
+  var elB=mk('div');lab(elB,'Voice ID מ-ElevenLabs');var elI=mk('input');elI.type='text';elI.dir='ltr';elI.autocapitalize='off';elI.autocomplete='off';elI.spellcheck=false;elI.value=P.elId||'';elI.onchange=function(){var x=elI.value.trim();if(!x)x=EL0;if(!/^[A-Za-z0-9]{10,40}$/.test(x)){toast('ה-Voice ID לא תקין.');elI.value=P.elId;return}P.elId=elI.value=x;saveP()};elB.appendChild(elI);elB.hidden=P.voice!=='el';c.appendChild(elB);
+  sel.onchange=function(){P.voice=sel.value;elB.hidden=P.voice!=='el';elWarn=0;saveP()};
   lab(c,'מהירות דיבור');var rg=mk('input');rg.type='range';rg.min=.7;rg.max=1.3;rg.step=.05;rg.value=P.rate;rg.oninput=function(){P.rate=+rg.value;saveP()};c.appendChild(rg);
   tog(c,'auto','הקראת תשובות אוטומטית (גם בצ׳אט רגיל)');
-  btn(c,'🔊 נסה את הקול',function(){try{speechSynthesis.cancel()}catch(e){}speak((P.name?P.name+', ':'')+'שלום, אני Venus. ככה אני נשמע.',function(){},true)});
-  hint(c,'ב־iPhone רק הקולות שמותקנים בהגדרות המכשיר מופיעים כאן.');
+  btn(c,'🔊 נסה את הקול',function(){elUnlock();speak((P.name?P.name+', ':'')+'שלום, אני Venus. ככה אני נשמע.',function(){},true)});
+  hint(c,'הקול של ElevenLabs יורד מהמכסה בחשבון שלך. אם הוא לא זמין, Venus עובר לבד לקול של האייפון.');
 
   c=card('ברירות מחדל');lab(c,'תחילת שבוע');seg(c,'week',[[0,'ראשון'],[1,'שני'],[6,'שבת']],function(){dirty.cal=true});
   lab(c,'פורמט שעה');seg(c,'h24',[[true,'24 שעות'],[false,'AM / PM']]);
