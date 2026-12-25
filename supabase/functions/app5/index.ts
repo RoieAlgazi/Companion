@@ -1,6 +1,8 @@
 import { authorized, CORS, gemini, json, sb } from "./config.ts";
 import { clip, DECL, STEP, stepResult } from "./tools.ts";
 import { recurring } from "./recurring.ts";
+import { leadText, notify, reminderOf } from "./notify.ts";
+import { cronAllowed } from "./push.ts";
 import { tts } from "./voice.ts";
 import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
 
@@ -298,10 +300,10 @@ function expand(series: any[], fromMs: number, toMs: number, tz: string) {
 	}
 	return out;
 }
-async function fetchEvents(from: string, to: string, tz: string) {
-	const a = await sb.from("events").select("*").eq("user_id", USER).gte("start_at", from).lte("start_at", to).order("start_at");
+async function fetchEvents(from: string, to: string, tz: string, cols = "*") {
+	const a = await sb.from("events").select(cols).eq("user_id", USER).gte("start_at", from).lte("start_at", to).order("start_at");
 	if (a.error) throw new Error(a.error.message);
-	const b = await sb.from("events").select("*").eq("user_id", USER).not("recur", "is", null).lte("start_at", to);
+	const b = await sb.from("events").select(cols).eq("user_id", USER).not("recur", "is", null).lte("start_at", to);
 	const series = b.error ? [] : (b.data ?? []);
 	const single = (a.data ?? []).filter((r: any) => !r.recur);
 	return [...single, ...expand(series, Date.parse(from), Date.parse(to), tz)].sort((x, y) => Date.parse(x.start_at) - Date.parse(y.start_at));
@@ -316,7 +318,7 @@ function toUtcIso(v: any, tz: string): any {
 	if (m[4] && m[4].toUpperCase() !== "Z") { const t = Date.parse(v); return isNaN(t) ? v : new Date(t).toISOString(); }
 	return new Date(zoned(m[1], (m[2] ?? "00") + ":" + (m[3] ?? "00"), tz)).toISOString();
 }
-const brief = (e: any) => ({ id: e.id, title: e.title, start_local: loc(e.start_at), end_local: loc(e.end_at), timezone: CUR_TZ, location: e.location, notes: e.notes, icon: e.icon, color: e.color, ...(e.recurring ? { recurring: true, occurrence_date: e.occ_date, repeats: e.recur } : e.recur ? { repeats: e.recur } : {}) });
+const brief = (e: any) => ({ id: e.id, title: e.title, start_local: loc(e.start_at), end_local: loc(e.end_at), timezone: CUR_TZ, location: e.location, notes: e.notes, icon: e.icon, color: e.color, ...(e.recurring ? { recurring: true, occurrence_date: e.occ_date, repeats: e.recur } : e.recur ? { repeats: e.recur } : {}), reminder: reminderOf(e.reminder ?? null) === null ? "ברירת המחדל של המשתמש" : leadText(e.reminder) });
 const colErr = (m: string) => /column|recur|icon|color/i.test(m) ? "צריך להריץ קודם את עדכון ה-SQL של האירועים הקבועים (ההוראות בצ'אט). " + m : m;
 
 // ---------- schedule planning ----------
@@ -450,6 +452,29 @@ async function recurringList() {
 	const m = S.months[monthKey(HOME_TZ)] ?? S.months[Object.keys(S.months).sort().pop() as string];
 	return { today: localParts(now, HOME_TZ).date, items: REC.list(S, now), categories: (m?.cats ?? defCats()).map((c: any) => ({ name: c.name, icon: c.icon })), registered, recent: REC.recent(S, now) };
 }
+// ---------- notifications ----------
+const NOTIFY = notify({
+	r2, plain, addDays, allDay, money: homeMoney,
+	local: (ms) => localParts(ms, HOME_TZ),
+	at: (date, hhmm) => zoned(date, hhmm, HOME_TZ),
+	events: (from, to) => fetchEvents(new Date(from).toISOString(), new Date(to).toISOString(), HOME_TZ, "id,title,start_at,end_at,location,recur,reminder,created_at"),
+	load: () => getRow(),
+	version: async () => {
+		const { data, error } = await sb.from("app_state").select("version").eq("user_id", USER).maybeSingle();
+		if (error) throw new Error(error.message);
+		return data?.version ?? 0;
+	},
+	open: (state, now) => {
+		const S = norm(structuredClone(state));
+		getMonth(S, localParts(now, HOME_TZ).date.slice(0, 7));
+		REC.applyDue(S, now);
+		return S;
+	},
+	recurring: (S, now) => REC.list(S, now),
+});
+// what the bot gets back for a reminder time that does not exist
+const badReminder = { error: "תזכורת אפשר לקבוע מ-0 (בזמן האירוע) עד 1440 דקות (יום לפני), או -1 בלי תזכורת" };
+
 // tools that answer about money or change it: what is due is written before them
 const MONEY = new Set(["get_budget_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
 
@@ -467,6 +492,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 				if (a.icon) row.icon = String(a.icon).trim();
 				const col = normColor(a.color); if (col) row.color = col;
 				const rc = normRecur(a.recurrence); if (rc) row.recur = rc;
+				if (a.reminder_minutes != null) { row.reminder = reminderOf(a.reminder_minutes); if (row.reminder === null) return badReminder; }
 				const { data, error } = await sb.from("events").insert(row).select().single();
 				return error ? { error: colErr(error.message) } : { created: brief(data) };
 			}
@@ -477,6 +503,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 				for (const k of ["title", "start_at", "end_at", "location", "notes"]) if (a[k] !== undefined) row[k] = (k === "start_at" || k === "end_at") ? toUtcIso(a[k], tz) : a[k];
 				if (a.icon !== undefined) row.icon = String(a.icon).trim() || null;
 				if (a.color !== undefined) { const col = normColor(a.color); if (!col) return { error: "צבע לא מוכר. הצבעים: " + Object.keys(COLORS).join(", ") + " או קוד hex" }; row.color = col; }
+				if (a.reminder_minutes != null) { row.reminder = reminderOf(a.reminder_minutes); if (row.reminder === null) return badReminder; }
 				if (a.stop_recurring === true) row.recur = null;
 				else if (a.recurrence) row.recur = normRecur(a.recurrence, cur.recur);
 				else if (a.until && cur.recur) row.recur = { ...cur.recur, until: a.until };
@@ -724,6 +751,7 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 - אירוע חוזר ("כל יום ראשון בשש", "כל שבועיים", "כל חודש", "כל 3 ימים") נוצר בקריאה אחת עם recurrence, לא בכמה אירועים נפרדים. start_at הוא המופע הראשון. אם המשתמש אמר "עד תאריך" שים until, אחרת לתמיד (בלי until). אם לא ברור מאיזה תאריך מתחילים, התחל מהמופע הקרוב.
 - לביטול: כל הסדרה = delete_calendar_event בלי only_date. רק מופע אחד = עם only_date. "להפסיק מתאריך X" = update עם until. כל מחיקה דורשת אישור מפורש קודם.
 - לכל אירוע חדש בחר icon (אימוג'י מתאים) ו-color מתאים (למשל אימון 🏋️ ירוק, פגישה 💼 כחול, דייט ❤️ ורוד). המשתמש יכול לבקש ממך לשנות אימוג'י או צבע דרך update_calendar_event.
+- תזכורת לאירוע: לכל אירוע יש תזכורת לפי ברירת המחדל של המשתמש. רק אם ביקש משהו אחר שלח reminder_minutes ("תזכיר לי שעה לפני" = 60, "יום לפני" = 1440, "בלי תזכורת" = -1), גם לאירוע קיים דרך update_calendar_event. באירוע קבוע התזכורת חלה על כל המופעים. אירוע של יום שלם מופיע בתקציר הבוקר, בלי תזכורת לפי שעה.
 תכנון זמן:
 - כשהמשתמש מבקש עזרה לקבוע משהו או למצוא זמן (דייט, משחק, אימון וכו'), קרא ל-find_free_slots על הטווח הרלוונטי. אל תנחש לפי הזיכרון ואל תחשב פנוי/תפוס לבד.
 - "יום ריק" = no_events=true. אם יש ימים ריקים, הצע אותם קודם. אחרת הצע 1-3 חלונות מתאימים עם נימוק קצר (למשל "יום רביעי 19:00-22:00, יש לך רק ארוחה בצהריים").
@@ -766,8 +794,19 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 	return "הפעולה ארכה יותר מדי, נסה לנסח שוב.";
 }
 
+// after a restore or an import: the notification settings come back, and budgets that came back over the cap are not news
+async function restoreNotify(settings: any) {
+	await NOTIFY.baseline();
+	if (settings) await NOTIFY.save(settings);
+}
+
 Deno.serve(async (req) => {
 	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+	// the scheduled job: a separate secret that can only run the check
+	if (req.headers.has("x-cron-secret")) {
+		try { return await cronAllowed(req) ? json(await NOTIFY.tick()) : json({ error: "unauthorized" }, 401); }
+		catch (e) { console.error("notify", e); return json({ error: "failed" }, 500); }
+	}
 	if (!authorized(req)) return json({ error: "unauthorized" }, 401);
 	try {
 		const body = await req.json();
@@ -792,6 +831,10 @@ Deno.serve(async (req) => {
 		if (body.action === "export_all") {
 			return json(await snapshot());
 		}
+		if (/^notify_/.test(body.action ?? "")) {
+			const r = await NOTIFY.action(body);
+			return json(r, r.error ? 400 : 200);
+		}
 		if (body.action === "home_summary") return json(await homeSummary());
 		if (body.action === "recurring_list") return json(await recurringList());
 		if (body.action === "recurring_save") {
@@ -808,9 +851,11 @@ Deno.serve(async (req) => {
 			const d = await backupGet(body.id); // read first: the new backup may push this one out
 			await backup("before_restore", tz, body.settings, false);
 			// events come back as they were; events added since then stay
+			// a backup from before the reminders does not change the reminders of today
+			const rem = (d.events ?? []).some((e: any) => "reminder" in e);
 			const rows = (d.events ?? []).map((e: any) => ({
 				id: e.id, user_id: USER, title: e.title, start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null,
-				notes: e.notes ?? null, recurrence: e.recurrence ?? null, icon: e.icon ?? null, color: e.color ?? null, recur: e.recur ?? null,
+				notes: e.notes ?? null, recurrence: e.recurrence ?? null, icon: e.icon ?? null, color: e.color ?? null, recur: e.recur ?? null, ...(rem ? { reminder: reminderOf(e.reminder ?? null) } : {}),
 			}));
 			for (let i = 0; i < rows.length; i += 200) {
 				const { error } = await sb.from("events").upsert(rows.slice(i, i + 200), { onConflict: "id" });
@@ -824,6 +869,7 @@ Deno.serve(async (req) => {
 			}
 			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
 			if (error) return json({ error: error.message }, 500);
+			await restoreNotify(d.notify);
 			await prune();
 			return json({ restored: true, events: rows.length, settings: d.settings ?? null });
 		}
@@ -831,11 +877,13 @@ Deno.serve(async (req) => {
 			const d = body.data ?? {};
 			await backup("before_import", tz, body.settings);
 			let nEv = 0;
+			const rem = Array.isArray(d.events) && d.events.some((e: any) => e && "reminder" in e);
 			if (Array.isArray(d.events) && d.events.length) {
 				const rows = d.events.filter((e: any) => e && e.title && e.start_at).slice(0, 5000).map((e: any) => {
 					const r: any = { user_id: USER, title: String(e.title), start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null, notes: e.notes ?? null };
 					if (e.id) r.id = e.id;
 					if (e.icon) r.icon = e.icon; if (e.color) r.color = e.color; if (e.recur) r.recur = e.recur;
+					if (rem) r.reminder = reminderOf(e.reminder ?? null);
 					return r;
 				});
 				for (let i = 0; i < rows.length; i += 200) {
@@ -857,6 +905,7 @@ Deno.serve(async (req) => {
 				await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
 				nMem = items.length;
 			}
+			await restoreNotify(d.notify);
 			return json({ events: nEv, state: st, memories: nMem });
 		}
 		if (body.action === "list") {
@@ -887,6 +936,7 @@ Deno.serve(async (req) => {
 			if (!e.title || !e.start_at) return json({ error: "חסר שם או זמן התחלה" }, 400);
 			const row: any = { title: e.title, start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null, notes: e.notes ?? null };
 			if (e.icon !== undefined) row.icon = String(e.icon || "").trim() || null;
+			if (e.reminder !== undefined) row.reminder = reminderOf(e.reminder); // an older app does not send it, and nothing changes
 			if (e.id) {
 				const { data: cur } = await sb.from("events").select("start_at,end_at,recur").eq("id", e.id).eq("user_id", USER).single();
 				if (cur?.recur) { // series: keep its first date, change only the time of day

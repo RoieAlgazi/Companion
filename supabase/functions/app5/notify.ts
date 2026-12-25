@@ -1,0 +1,277 @@
+// Notifications: decides what to send now. The texts are written here, without the model. All the hours are Israel hours.
+// push.ts only encrypts and sends. index.ts gives this file the same calendar and money code that the app uses.
+// deno-lint-ignore-file no-explicit-any
+import { sb } from "./config.ts";
+import { clip } from "./tools.ts";
+import { publicKey, readSub, send, type Sub } from "./push.ts";
+
+type Helpers = {
+	r2: (n: number) => number;
+	plain: (v: any) => string;
+	local: (ms: number) => { date: string; hhmm: string };
+	at: (date: string, hhmm: string) => number; // Israel wall time -> ms, also when the clock changes
+	addDays: (date: string, n: number) => string;
+	allDay: (e: any) => boolean;
+	events: (from: number, to: number) => Promise<any[]>; // repeating events are already spread into single ones
+	money: (S: any, today: string) => { kind: string; amount: number };
+	load: () => Promise<{ state: any; version: number } | null>;
+	version: () => Promise<number>;
+	open: (state: any, now: number) => any; // a copy of the expenses with this month open and what is due charged. Never saved
+	recurring: (S: any, now: number) => { id: string; name: string; amount: number; category: string; next_charge: string | null }[];
+};
+type Note = {
+	keys: string[]; // written to push_sent before sending
+	also?: string[]; // written after it was sent: what this one makes needless
+	title: string; body: string; go: "cal" | "exp" | "home"; date?: string; ttl: number; urgent?: boolean;
+};
+
+const USER = "me", MIN = 60000, DAY = 1440;
+const DEF = { events: true, budget: true, rec: true, morning: true, lead: 30, morningAt: "08:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
+type Settings = typeof DEF;
+const REC_AT = "10:00", LATE = 120; // the morning summary may be up to two hours late
+const name = (v: any, n = 80) => `\u2068${clip(v, n)}\u2069`; // keeps an English name in its place inside a Hebrew sentence
+const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
+
+// ---------- the reminder of one event: null = the default, -1 = none, otherwise minutes before ----------
+export const reminderOf = (v: any): number | null => v !== null && v !== "" && Number.isInteger(+v) && +v >= -1 && +v <= DAY ? +v : null;
+export function leadText(m: number) {
+	return m < 0 ? "בלי תזכורת" : m === 0 ? "בזמן האירוע" : m === 1 ? "דקה לפני" : m === 60 ? "שעה לפני" : m === 120 ? "שעתיים לפני" : m === DAY ? "יום לפני" : `${m} דקות לפני`;
+}
+
+export function clean(raw: any, base: Settings = DEF): Settings {
+	const o: any = { ...base }, r = raw && typeof raw === "object" ? raw : {};
+	for (const k of ["events", "budget", "rec", "morning", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
+	for (const k of ["morningAt", "qFrom", "qTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])) o[k] = r[k];
+	const l = reminderOf(r.lead ?? null);
+	if (l !== null && l >= 0) o.lead = l;
+	if (["₪", "$", "€", "£"].includes(r.cur)) o.cur = r.cur;
+	return o;
+}
+const isQuiet = (s: Settings, t: string) => s.qFrom <= s.qTo ? t >= s.qFrom && t < s.qTo : t >= s.qFrom || t < s.qTo;
+// an hour inside the quiet hours moves to their end
+const awake = (s: Settings, t: string) => isQuiet(s, t) ? s.qTo : t;
+
+export function notify(h: Helpers) {
+	const sum = (s: Settings, n: number) => `${h.r2(n).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${s.cur}`;
+	const clock = (s: Settings, t: string) => s.h24 ? t : `${+t.slice(0, 2) % 12 || 12}:${t.slice(3)} ${+t.slice(0, 2) < 12 ? "AM" : "PM"}`;
+
+	// ---------- 1. events ----------
+	// "a day before" is the same hour on the day before, also when the clock changes in between
+	const dueOf = (start: number, lead: number) => {
+		if (lead !== DAY) return start - lead * MIN;
+		const p = h.local(start);
+		return h.at(h.addDays(p.date, -1), p.hhmm);
+	};
+	function when(s: Settings, start: number, now: number) {
+		const m = Math.ceil((start - now) / MIN), p = h.local(start), today = h.local(now).date;
+		if (m <= 0) return "עכשיו";
+		if (m === 1) return "בעוד דקה";
+		if (m === 60) return "בעוד שעה";
+		if (m === 120) return "בעוד שעתיים";
+		if (m < 60) return `בעוד ${m} דקות`;
+		if (m < 120) return `בעוד שעה ו-${m - 60} דקות`;
+		return `${p.date === today ? "היום" : "מחר"} ב-${clock(s, p.hhmm)}`;
+	}
+	function eventNotes(s: Settings, meta: any, list: any[], now: number) {
+		const out: (Note & { due: number; prefix: string })[] = [];
+		for (const e of list) {
+			const start = Date.parse(e.start_at), own = reminderOf(e.reminder ?? null);
+			if (own === -1 || h.allDay(e)) continue;
+			let lead = own ?? s.lead, due = dueOf(start, lead);
+			// the default was changed after the new time had passed: the old default still counts for this event
+			if (own === null && meta.def && due < meta.def.at) { lead = meta.def.prev; due = dueOf(start, lead); if (due < meta.def.at) continue; }
+			const end = lead === 0 ? start + 5 * MIN : start;
+			if (now < due || now >= end) continue;
+			if (due < (meta.since?.events ?? 0)) continue; // from before the notifications were turned on
+			if (e.created_at && Date.parse(e.created_at) > due + 2 * MIN) continue; // it was added after its reminder time
+			const p = h.local(start), prefix = `ev:${e.id}:${new Date(start).toISOString()}:`;
+			out.push({
+				keys: [prefix + lead], prefix, due, title: `${when(s, start, now)}: ${name(e.title)}`,
+				body: clock(s, p.hhmm) + (e.location ? ` · ${name(e.location)}` : ""), go: "cal", date: p.date,
+				ttl: Math.max(end - now, 0) / 1000, urgent: true,
+			});
+		}
+		return out;
+	}
+
+	// ---------- 2. budget ----------
+	function budgetNotes(s: Settings, state: any, now: number): Note[] {
+		const month = h.local(now).date.slice(0, 7), saved = !!state?.months?.[month];
+		if (!Object.keys(state?.months ?? {}).length) return [];
+		const out: Note[] = [];
+		for (const c of h.open(state, now).months[month].cats) {
+			if (!(c.cap > 0) || c.amount < h.r2(c.cap * 0.8)) continue;
+			// by name and by id: a new name in the middle of the month, or a month that is not opened yet, do not send again
+			const key = (l: number) => [`cap:${month}:${h.plain(c.name)}:${l}`, ...(saved ? [`cap:${month}:#${c.id}:${l}`] : [])];
+			const over = c.amount > c.cap, n = name(c.name, 40), left = h.r2(c.cap - c.amount);
+			const body = over ? `${sum(s, c.amount)} מתוך ${sum(s, c.cap)}, ${sum(s, -left)} מעל התקרה.` : `${sum(s, c.amount)} מתוך ${sum(s, c.cap)}. ${left ? `נשארו ${sum(s, left)} החודש.` : "הגעת לתקרה."}`;
+			out.push({
+				keys: key(over ? 100 : 80), ...(over ? { also: key(80) } : {}), go: "exp", ttl: 6 * 3600,
+				...(s.show ? { title: over ? `עברת את התקרה של ${n}` : `ניצלת ${Math.floor(c.amount / c.cap * 100)}% מהתקרה של ${n}`, body }
+					: { title: `כדאי לבדוק את התקציב של ${n}`, body: over ? "הוא עבר את התקרה החודשית." : "הוא מתקרב לתקרה החודשית." }),
+			});
+		}
+		return out;
+	}
+	// what is already true now is marked as sent, so turning the notifications on never tells about the past
+	async function baseline(now = Date.now()) {
+		const keys = budgetNotes(DEF, (await h.load())?.state, now).flatMap((n) => [...n.keys, ...(n.also ?? [])]);
+		if (keys.length) fail((await sb.rpc("push_claim", { p_keys: keys, p_at: new Date(now).toISOString() })).error);
+	}
+
+	// ---------- 3. a recurring expense, the day before ----------
+	function recNotes(s: Settings, state: any, now: number): Note[] {
+		const today = h.local(now).date, tomorrow = h.addDays(today, 1);
+		return h.recurring(state, now).filter((x) => x.next_charge === tomorrow).map((x) => ({
+			keys: [`rec:${x.id}:${tomorrow}`], title: `מחר יורד ${name(x.name, 40)}${s.show ? `, ${sum(s, x.amount)}` : ""}`,
+			body: `הוצאה קבועה · ${name(x.category, 40)}`, go: "exp", ttl: (h.at(tomorrow, "00:00") - now) / 1000,
+		}));
+	}
+
+	// ---------- 4. the morning summary ----------
+	async function morningNote(s: Settings, state: any, now: number): Promise<Note[]> {
+		const { date: today, hhmm } = h.local(now), dayEnd = h.at(h.addDays(today, 1), "00:00");
+		const list = await h.events(h.at(h.addDays(today, -31), "00:00"), dayEnd - 1); // from a month back, for an all-day event of several days
+		const timed: string[] = [], whole: string[] = [];
+		for (const e of list) {
+			const start = Date.parse(e.start_at), p = h.local(start);
+			if (h.allDay(e)) {
+				const last = e.end_at ? h.local(Math.max(start, Date.parse(e.end_at) - 1)).date : p.date;
+				if (p.date <= today && today <= last) whole.push(`${name(e.title, 40)} (כל היום)`);
+			} else if (p.date === today && start >= now) timed.push(`${clock(s, p.hhmm)} ${name(e.title, 40)}`);
+		}
+		const all = [...timed, ...whole], n = all.length;
+		const lines = [!n ? "אין אירועים היום." : `${n === 1 ? "אירוע אחד היום" : `${n} אירועים היום`}: ${all.slice(0, 5).join(", ")}${n > 5 ? ` ועוד ${n - 5}` : ""}.`];
+		if (Object.keys(state?.months ?? {}).length) {
+			const m = h.money(h.open(state, now), today);
+			if (!s.show) { if (m.kind === "over") lines.push("כדאי לבדוק את התקציב החודשי."); }
+			else if (m.kind === "over") lines.push(`החודש עברת את התקציב ב-${sum(s, m.amount)}.`);
+			else if (m.kind === "left") lines.push(`אפשר להוציא היום ${sum(s, m.amount)}.`);
+			else if (m.amount) lines.push(`הוצאת ${sum(s, m.amount)} החודש.`);
+		}
+		return [{ keys: [`morning:${today}`], title: hhmm < "12:00" ? "בוקר טוב" : "התקציר להיום", body: lines.join("\n"), go: "home", ttl: 3 * 3600 }];
+	}
+
+	// Notifications that have an hour. To add a weekly or a monthly summary: one more line, with `on` for its day.
+	// Each one is built only while its hour is open, and `keys` makes sure it is sent once
+	const TIMED: { type: "rec" | "morning"; at: (s: Settings) => string; late: number; on?: (date: string) => boolean; make: (s: Settings, state: any, now: number) => Note[] | Promise<Note[]> }[] = [
+		{ type: "rec", at: () => REC_AT, late: DAY, make: recNotes },
+		{ type: "morning", at: (s) => s.morningAt, late: LATE, make: morningNote },
+	];
+
+	// ---------- settings ----------
+	async function row() {
+		const { data, error } = await sb.from("notify_settings").select("settings,meta,seen,updated_at").eq("user_id", USER).maybeSingle();
+		fail(error);
+		return { s: clean(data?.settings), meta: (data?.meta ?? {}) as any, seen: data?.seen as string | null, updated: data?.updated_at as string | undefined };
+	}
+	async function store(s: Settings, meta: any) {
+		fail((await sb.from("notify_settings").upsert({ user_id: USER, settings: s, meta, seen: null, updated_at: new Date().toISOString() })).error);
+	}
+	async function getSub() {
+		const { data, error } = await sb.from("push_subscriptions").select("device,endpoint,p256dh,auth").eq("user_id", USER).maybeSingle();
+		fail(error);
+		return data as (Sub & { device: string }) | null;
+	}
+	async function save(raw: any, now = Date.now()) {
+		const r = await row(), s = clean(raw, r.s), meta = { ...r.meta, since: { ...r.meta.since } };
+		if (s.budget && !r.s.budget) await baseline(now);
+		for (const k of ["events", "rec", "morning"] as const) if (s[k] && !r.s[k]) meta.since[k] = now;
+		if (s.lead !== r.s.lead) meta.def = { prev: r.s.lead, at: now };
+		await store(s, meta);
+		return s;
+	}
+	async function info(device: any) {
+		const [r, sub, key] = await Promise.all([row(), getSub(), publicKey()]);
+		return { settings: r.s, key, active: !!sub && sub.device === device, other: !!sub && sub.device !== device };
+	}
+
+	// ---------- actions of the app ----------
+	async function action(b: any): Promise<any> {
+		const device = clip(b.device, 60), now = Date.now();
+		switch (b.action) {
+			case "notify_info": break;
+			case "notify_save": await save(b.settings, now); break;
+			case "notify_enable": {
+				const sub = readSub(b.sub);
+				if (!sub || !device) return { error: "הרישום להתראות לא תקין" };
+				await baseline(now);
+				const r = await row();
+				await store(clean(b.settings, r.s), { since: { events: now, rec: now, morning: now } });
+				fail((await sb.from("push_subscriptions").upsert({ user_id: USER, device, ...sub, created_at: new Date(now).toISOString() })).error);
+				break;
+			}
+			// on every open: puts back a subscription that was dropped. It never takes over from another device
+			case "notify_sync": {
+				const sub = readSub(b.sub), cur = await getSub();
+				if (sub && device && (!cur || cur.device === device && cur.endpoint !== sub.endpoint)) fail((await sb.from("push_subscriptions").upsert({ user_id: USER, device, ...sub })).error);
+				const r = await row(), s = clean(b.settings, r.s);
+				if (s.cur !== r.s.cur || s.h24 !== r.s.h24) await store({ ...r.s, cur: s.cur, h24: s.h24 }, r.meta);
+				break;
+			}
+			case "notify_disable":
+				fail((await sb.from("push_subscriptions").delete().eq("user_id", USER).eq("device", device)).error);
+				break;
+			case "notify_test": {
+				const sub = await getSub();
+				if (!sub || sub.device !== device) return { error: "ההתראות לא פעילות במכשיר הזה" };
+				const r = await send(sub, { title: "ההתראות עובדות", body: "ככה תיראה התראה מ-Orion.", go: "home", tag: "test" }, 300, true);
+				if (r === "gone") { await drop(sub); return { error: "הרישום פג. סגור ופתח את האפליקציה ונסה שוב" }; }
+				return r === "ok" ? { sent: true } : { error: "שירות ההתראות של אפל לא קיבל את ההודעה. נסה שוב בעוד דקה" };
+			}
+			default: return { error: "פעולה לא מוכרת" };
+		}
+		return await info(device);
+	}
+	const drop = (sub: Sub) => sb.from("push_subscriptions").delete().eq("user_id", USER).eq("endpoint", sub.endpoint);
+
+	// ---------- the check of every minute ----------
+	async function tick(now = Date.now()) {
+		const sub = await getSub();
+		if (!sub) return { sent: 0 };
+		const r = await row(), s = r.s, { date: today, hhmm } = h.local(now);
+		let sent = 0, open = true, again = false;
+
+		async function deliver(n: Note) {
+			if (!open) return;
+			const at = new Date(now).toISOString(), claim = await sb.rpc("push_claim", { p_keys: n.keys, p_at: at });
+			fail(claim.error);
+			if (claim.data !== true) return; // it was sent already, or another check is sending it right now
+			const res = await send(sub!, { title: n.title, body: n.body, go: n.go, date: n.date, tag: n.keys[0] }, n.ttl, !!n.urgent);
+			if (res === "gone" || res === "retry") { // surely not delivered: a later check may send it
+				again = true;
+				fail((await sb.from("push_sent").delete().in("key", n.keys)).error);
+				if (res === "gone") { open = false; await drop(sub!); }
+				return;
+			}
+			if (res === "ok") sent++;
+			if (n.also) fail((await sb.rpc("push_claim", { p_keys: n.also, p_at: at })).error);
+		}
+
+		if (s.events) {
+			// up to 25 hours and a bit ahead: "a day before" on the day the clock changes
+			for (const n of eventNotes(s, r.meta, await h.events(now - 6 * MIN, now + 25 * 60 * MIN + 2 * MIN), now)) {
+				const { data, error } = await sb.from("push_sent").select("key").like("key", n.prefix + "%").gte("sent_at", new Date(n.due).toISOString()).limit(1);
+				fail(error);
+				if (!data!.length) await deliver(n); // otherwise this occurrence had a reminder already, with another lead time
+			}
+		}
+		if (isQuiet(s, hhmm)) return { sent };
+
+		// money: the expenses are read again only when something changed, a new day started or an hour opened
+		const hours = TIMED.filter((t) => {
+			const due = h.at(today, awake(s, t.at(s)));
+			return s[t.type] && (!t.on || t.on(today)) && now >= due && now < due + t.late * MIN && due >= (r.meta.since?.[t.type] ?? 0);
+		});
+		if (!s.budget && !hours.length) return { sent };
+		const sig = (v: number) => [today, v, ...hours.map((t) => t.type)].join("|");
+		if (sig(await h.version()) === r.seen) return { sent };
+		const data = await h.load(), state = data?.state;
+		for (const t of hours) for (const n of await t.make(s, state, now)) await deliver(n);
+		if (s.budget) for (const n of budgetNotes(s, state, now)) await deliver(n);
+		if (!again && r.updated) fail((await sb.from("notify_settings").update({ seen: sig(data?.version ?? 0) }).eq("user_id", USER).eq("updated_at", r.updated)).error);
+		return { sent };
+	}
+
+	return { action, tick, save, baseline };
+}
