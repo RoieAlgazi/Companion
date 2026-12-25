@@ -382,7 +382,11 @@ function homeMoney(S: any, today: string) {
 	const left = r2(m.salary - (planOn(S, key) ? saveFor(S, m.salary) : 0) - spent);
 	if (left < 0) return { kind: "over", amount: Math.ceil(-left) };
 	const dim = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 0)).getUTCDate();
-	return { kind: "left", amount: Math.floor(left / (dim - +today.slice(8) + 1)) };
+	// the share of today is set by what was left in the morning, and only what is spent today comes off it
+	const spentToday = r2(m.log.filter((e: any) => e.type === "cat" && localParts(+e.ts || 0, HOME_TZ).date === today).reduce((a: number, e: any) => a + (+e.amount || 0), 0));
+	const share = (left + spentToday) / (dim - +today.slice(8) + 1);
+	// never more than what is left for the whole month
+	return { kind: "left", amount: Math.max(0, Math.floor(r2(Math.min(share - spentToday, left)))) };
 }
 async function homeSummary() {
 	const now = Date.now(), today = localParts(now, HOME_TZ).date, tomorrow = addDays(today, 1);
