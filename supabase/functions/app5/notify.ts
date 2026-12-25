@@ -28,6 +28,11 @@ type Note = {
 const USER = "me", MIN = 60000, DAY = 1440;
 const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, lead: 30, morningAt: "08:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
 type Settings = typeof DEF;
+// the names of the settings in the bot's tool
+const BOT: Record<string, keyof Settings> = {
+	event_reminders: "events", default_reminder_minutes: "lead", budget_percent_alert: "near", budget_percent: "pct", budget_over_alert: "over",
+	recurring_expenses: "rec", morning_summary: "morning", morning_time: "morningAt", quiet_from: "qFrom", quiet_to: "qTo", show_amounts: "show",
+};
 const REC_AT = "10:00", LATE = 120; // the morning summary may be up to two hours late
 const name = (v: any, n = 80) => `\u2068${clip(v, n)}\u2069`; // keeps an English name in its place inside a Hebrew sentence
 const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
@@ -227,15 +232,39 @@ export function notify(h: Helpers) {
 			case "notify_test": {
 				const sub = await getSub();
 				if (!sub || sub.device !== device) return { error: "ההתראות לא פעילות במכשיר הזה" };
-				const r = await send(sub, { title: "ההתראות עובדות", body: "ככה תיראה התראה מ-Orion.", go: "home", tag: "test" }, 300, true);
-				if (r === "gone") { await drop(sub); return { error: "הרישום פג. סגור ופתח את האפליקציה ונסה שוב" }; }
-				return r === "ok" ? { sent: true } : { error: "שירות ההתראות של אפל לא קיבל את ההודעה. נסה שוב בעוד דקה" };
+				return await test(sub);
 			}
 			default: return { error: "פעולה לא מוכרת" };
 		}
 		return await info(device);
 	}
+	// the button in the profile and the bot. "sent" only when the push service accepted the message
+	async function test(sub: Sub): Promise<{ sent: true } | { error: string }> {
+		const r = await send(sub, { title: "ההתראות עובדות", body: "ככה תיראה התראה מ-Orion.", go: "home", tag: "test" }, 300, true);
+		if (r === "gone") { await drop(sub); return { error: "הרישום פג. סגור ופתח את האפליקציה ונסה שוב" }; }
+		return r === "ok" ? { sent: true } : { error: "שירות ההתראות של אפל לא קיבל את ההודעה. נסה שוב בעוד דקה" };
+	}
 	const drop = (sub: Sub) => sb.from("push_subscriptions").delete().eq("user_id", USER).eq("endpoint", sub.endpoint);
+
+	// ---------- the bot ----------
+	// The bot does not know which phone it talks to, so a test goes to the registered one. Turning a phone on or off stays in the profile
+	async function bot(a: any): Promise<any> {
+		const sub = await getSub(), off = "ההתראות לא פעילות באף מכשיר. מפעילים אותן רק באפליקציה: פרופיל ← כרטיס \"התראות\" ← הפעל התראות";
+		const view = (s: Settings) => ({
+			active_on_a_phone: !!sub, ...(sub ? {} : { note: off }),
+			settings: { ...Object.fromEntries(Object.entries(BOT).map(([k, f]) => [k, s[f]])), default_reminder: leadText(s.lead) },
+		});
+		if (a.action === "test") return sub ? await test(sub) : { error: off };
+		if (a.action === "get") return view((await row()).s);
+		if (a.action !== "update") return { error: "action צריך להיות get, update או test" };
+		const want: any = {};
+		for (const [k, f] of Object.entries(BOT)) if (a[k] != null) want[f] = /At$|^q/.test(f) ? String(a[k]).trim().replace(/^\d:/, "0$&") : a[k];
+		if (!Object.keys(want).length) return { error: "לא נשלחה אף הגדרה לשינוי" };
+		// all or nothing: a value that the profile would not accept changes nothing
+		const s: any = clean(want), bad = Object.keys(BOT).filter((k) => BOT[k] in want && s[BOT[k]] !== want[BOT[k]]);
+		if (bad.length) return { error: `ערך לא תקין: ${bad.join(", ")}. שום הגדרה לא השתנתה. אחוז: מספר שלם מ-1 עד 99. זמן לפני אירוע: 0 עד 1440 דקות. שעה: HH:MM. מתג: true או false` };
+		return { updated: Object.keys(BOT).filter((k) => BOT[k] in want), ...view(await save(want)) };
+	}
 
 	// ---------- the check of every minute ----------
 	async function tick(now = Date.now()) {
@@ -291,5 +320,5 @@ export function notify(h: Helpers) {
 		await baseline((await row()).s);
 	}
 
-	return { action, tick, restored };
+	return { action, bot, tick, restored };
 }
