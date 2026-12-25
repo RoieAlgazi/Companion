@@ -1,0 +1,12 @@
+{
+  "name": "Orion",
+  "short_name": "Orion",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "companion.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e6e4fa",
+  "theme_color": "#e6e4fa",
+  "icons": [{ "src": "icon-venus-white.png", "sizes": "180x180", "type": "image/png" }]
+}

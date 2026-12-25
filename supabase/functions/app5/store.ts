@@ -64,8 +64,10 @@ export async function snapshot() {
 	}
 	const { data, error } = await sb.from("app_state").select("user_id,state").in("user_id", [USER, "mem"]);
 	fail(error);
+	const set = await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle();
+	fail(set.error);
 	const get = (id: string) => data?.find((r) => r.user_id === id)?.state;
-	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [] };
+	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [], notify: set.data?.settings ?? null };
 }
 export async function lastSettings() {
 	const { data, error } = await sb.from("backups").select("created_at,settings:data->settings").eq("user_id", USER)
