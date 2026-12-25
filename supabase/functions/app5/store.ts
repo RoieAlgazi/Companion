@@ -1,5 +1,6 @@
 // Chat history and automatic backups (tables chat_messages and backups).
 import { sb } from "./config.ts";
+import { rows } from "./summary.ts";
 
 const USER = "me";
 const KEEP = 14;
@@ -66,8 +67,9 @@ export async function snapshot() {
 	fail(error);
 	const set = await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle();
 	fail(set.error);
+	const sums = await rows();
 	const get = (id: string) => data?.find((r) => r.user_id === id)?.state;
-	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [], notify: set.data?.settings ?? null };
+	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [], notify: set.data?.settings ?? null, summaries: sums };
 }
 export async function lastSettings() {
 	const { data, error } = await sb.from("backups").select("created_at,settings:data->settings").eq("user_id", USER)
