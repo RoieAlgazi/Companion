@@ -1,0 +1,60 @@
+// What the bot can do (tool descriptions) and the live steps shown while it works.
+// deno-lint-ignore-file no-explicit-any
+export const clip = (v: any, n: number) => String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n);
+
+const S_ = (type: string, description?: string) => ({ type, ...(description ? { description } : {}) });
+const fd = (name: string, description: string, props: Record<string, unknown> = {}, required: string[] = []) => ({
+	name, description, parameters: { type: "OBJECT", properties: props, ...(required.length ? { required } : {}) },
+});
+const ACC_DESC = "מאיפה או לאן הכסף: bank (ברירת המחדל), bit או cash. רק אם המשתמש אמר ביט או מזומן שולחים bit או cash.";
+export const DECL = [
+	fd("get_calendar_events", "קריאת אירועים בטווח זמן, בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z (או תאריך בלבד).", { from: S_("STRING"), to: S_("STRING") }, ["from", "to"]),
+	fd("create_calendar_event", "יצירת אירוע (בודד או קבוע). זמנים בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט. start_at/end_at הם המופע הראשון. בחר תמיד icon (אימוג'י אחד מתאים) ו-color מתאים לאירוע.", { title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING", "אימוג'י אחד, למשל 🏋️"), color: S_("STRING", "purple, blue, orange, green, lavender, red, pink, yellow, teal, gray או hex כמו #5ccb8e"), recurrence: { type: "OBJECT", description: "אירוע חוזר. every=כל כמה יחידות, unit=day/week/month, until=תאריך סיום YYYY-MM-DD (בלי until = לתמיד), weekdays=ימים בשבוע (0=ראשון..6=שבת) ליחידת week.", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] } }, ["title", "start_at"]),
+	fd("update_calendar_event", "עדכון אירוע לפי id (בסדרה קבועה מעדכן את כל הסדרה). אפשר לשנות שם, זמן, מקום, הערות, icon, color, recurrence, until (תאריך סיום חדש לסדרה), stop_recurring (להפוך לאירוע בודד).", { id: S_("STRING"), title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING"), color: S_("STRING"), until: S_("STRING"), stop_recurring: S_("BOOLEAN"), recurrence: { type: "OBJECT", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] } }, ["id"]),
+	fd("delete_calendar_event", "מחיקת אירוע. confirmed=true רק אחרי שהמשתמש אישר במפורש. באירוע קבוע: בלי only_date נמחקת כל הסדרה, עם only_date (YYYY-MM-DD) מבוטל רק המופע בתאריך הזה.", { id: S_("STRING"), confirmed: S_("BOOLEAN"), only_date: S_("STRING") }, ["id", "confirmed"]),
+	fd("find_free_slots", "מחשב חלונות זמן פנויים ביומן. מחזיר לכל יום בטווח את האירועים שלו, האם הוא ריק לגמרי, וחלונות פנויים באורך המבוקש. השתמש בו תמיד כשצריך להציע זמן, לא לנחש מהזיכרון.", { from_date: S_("STRING", "YYYY-MM-DD, תאריך מקומי"), to_date: S_("STRING", "YYYY-MM-DD, עד 31 ימים"), duration_minutes: S_("NUMBER", "משך הפעילות בדקות"), earliest_time: S_("STRING", "HH:MM, תחילת היום האפשרי (ברירת מחדל 08:00)"), latest_time: S_("STRING", "HH:MM, סוף היום האפשרי, למשל שעת השינה. אחרי חצות מותר (ברירת מחדל 23:00)"), weekdays: { type: "ARRAY", items: { type: "NUMBER" }, description: "ימים מותרים, 0=ראשון ... 6=שבת. ריק = כל הימים" }, buffer_minutes: S_("NUMBER", "מרווח לפני/אחרי אירועים, ברירת מחדל 15") }, ["from_date", "to_date", "duration_minutes"]),
+	fd("get_budget_summary", "סיכום תקציב: קטגוריות, נושאים נפרדים וסך הכסף. month בפורמט YYYY-MM (ברירת מחדל החודש הנוכחי).", { month: S_("STRING") }),
+	fd("check_purchase", "בודק אם כדאי לבצע קנייה לפני שקונים. מחשב תקרה, קצב לפי היום בחודש, תקציב שבועי, סך ההוצאות החודש, חיסכון וכסף פנוי, ומחזיר verdict ו-reasons. לא רושם שום הוצאה. חובה לקרוא לו לפני כל המלצה אם לקנות.", { category: S_("STRING", "הקטגוריה הקיימת הכי מתאימה, למשל אוכל להמבורגר"), price: S_("NUMBER", "המחיר בשקלים. רק מחיר שהמשתמש אמר, לא ניחוש. אם לא ידוע לא שולחים"), alternative_price: S_("NUMBER", "כמה תעלה החלופה, אם יש כזאת והיא לא בחינם") }, ["category"]),
+	fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
+	fd("create_category", "יצירת קטגוריית תקציב חדשה.", { name: S_("STRING"), icon: S_("STRING", "אימוג'י") }, ["name"]),
+	fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING") }, ["name", "amount"]),
+	fd("manage_separate", "ניהול נושאים נפרדים מהתקציב: create (חדש), show (להחזיר למסך), hide (להסתיר, הנתונים נשמרים), delete (מחיקה לצמיתות, דורש confirmed=true).", { action: S_("STRING"), name: S_("STRING"), icon: S_("STRING"), confirmed: S_("BOOLEAN") }, ["action", "name"]),
+	fd("set_category_cap", "קביעת תקרה חודשית לקטגוריה. cap=0 מסיר את התקרה.", { category: S_("STRING"), cap: S_("NUMBER") }, ["category", "cap"]),
+	fd("set_salary", "קביעת המשכורת של חודש. received=true רק אם המשתמש אמר שהמשכורת כבר נכנסה לחשבון: אז היא מתווספת לסך הכסף והחיסכון מתחלק לקופות אוטומטית. קריאה חוזרת מעדכנת רק את ההפרש.", { amount: S_("NUMBER"), received: S_("BOOLEAN"), month: S_("STRING", "YYYY-MM, ברירת מחדל החודש הנוכחי") }, ["amount", "received"]),
+	fd("update_pot", "עדכון קופת חיסכון: change מוסיף (חיובי) או מושך (שלילי) סכום, goal קובע יעד, due קובע תאריך יעד YYYY-MM. הקופות הן חלק מסך הכסף ולכן זה לא משנה אותו.", { name: S_("STRING"), change: S_("NUMBER"), goal: S_("NUMBER"), due: S_("STRING") }, ["name"]),
+	fd("set_wallet", "הכסף של המשתמש, מחולק לבנק, ביט ומזומן. set קובע יתרה (עם account: של המקום הזה; בלי account: של הסך הכולל), add מוסיף או מוריד סכום ממקום מסוים בלי לרשום הוצאה, hide מסתיר ומפסיק לעדכן.", { action: S_("STRING", "set, add או hide"), amount: S_("NUMBER"), account: S_("STRING", "bank, bit או cash") }, ["action"]),
+	fd("move_money", "העברה בין בנק, ביט ומזומן, למשל משיכת מזומן מהבנק. סך הכסף לא משתנה וזו לא הוצאה.", { from: S_("STRING", "bank, bit או cash"), to: S_("STRING", "bank, bit או cash"), amount: S_("NUMBER") }, ["from", "to", "amount"]),
+	fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
+	fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
+];
+
+// ---------- live steps: before each tool the model says in one sentence what it is checking and why ----------
+for (const d of DECL as any[]) {
+	d.parameters.properties.step = S_("STRING", "משפט קצר בעברית שהמשתמש רואה בזמן שאתה עובד: מה אתה בודק או עושה עכשיו ולמה");
+	d.parameters.required = [...(d.parameters.required ?? []), "step"];
+}
+export const STEP: Record<string, string> = {
+	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
+	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
+	create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
+	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", save_memory: "שומר לזיכרון",
+};
+// what the tool really returned, written by code and not by the model
+export function stepResult(name: string, r: any): string {
+	if (r?.error) return /אישור/.test(r.error) ? "צריך אישור ממך" : "לא הסתדר";
+	switch (name) {
+		case "get_calendar_events": { const n = r.events.length; return !n ? "אין אירועים" : n === 1 ? "אירוע אחד: " + clip(r.events[0].title, 40) : `${n} אירועים`; }
+		case "create_calendar_event": return "נקבע: " + clip(r.created?.title, 40);
+		case "update_calendar_event": return "עודכן: " + clip(r.updated?.title, 40);
+		case "find_free_slots": { const n = r.days.filter((d: any) => d.free_windows.length).length; return !n ? "אין זמן פנוי מתאים" : n === 1 ? "יום אחד עם זמן פנוי" : `${n} ימים עם זמן פנוי`; }
+		case "get_budget_summary": return r.total_spent === undefined ? "אין נתונים לחודש הזה" : `סך ההוצאות: ${r.total_spent} ₪`;
+		case "check_purchase": {
+			const c = r.category, d = r.days_left_after_today;
+			return `${c.name}: ${c.spent}${typeof c.cap === "number" ? ` מתוך ${c.cap}` : ""} ₪ · ${d === 0 ? "היום האחרון בחודש" : d === 1 ? "נשאר יום אחד בחודש" : `נשארו ${d} ימים בחודש`}`;
+		}
+		case "add_expense": return `${r.category}: ${r.category_total}${r.cap ? ` מתוך ${r.cap}` : ""} ₪`;
+		case "log_separate": return `${r.name}: ${r.balance} ₪`;
+	}
+	return "בוצע";
+}
+
