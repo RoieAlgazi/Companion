@@ -32,6 +32,12 @@ export const DECL = [
 	fd("set_wallet", "הכסף של המשתמש, מחולק לבנק, ביט ומזומן. set קובע יתרה (עם account: של המקום הזה; בלי account: של הסך הכולל), add מוסיף או מוריד סכום ממקום מסוים בלי לרשום הוצאה, hide מסתיר ומפסיק לעדכן.", { action: S_("STRING", "set, add או hide"), amount: S_("NUMBER"), account: S_("STRING", "bank, bit או cash") }, ["action"]),
 	fd("move_money", "העברה בין בנק, ביט ומזומן, למשל משיכת מזומן מהבנק. סך הכסף לא משתנה וזו לא הוצאה.", { from: S_("STRING", "bank, bit או cash"), to: S_("STRING", "bank, bit או cash"), amount: S_("NUMBER") }, ["from", "to", "amount"]),
 	fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
+	fd("manage_notifications", "התראות לטלפון. get מציג את ההגדרות ואם ההתראות פעילות, update משנה רק את השדות שנשלחו, test שולח עכשיו התראת בדיקה לטלפון. אי אפשר להפעיל או לכבות מכאן את ההתראות במכשיר עצמו: זה רק בפרופיל. תזכורת לאירוע אחד משנים ב-update_calendar_event.", {
+		action: S_("STRING", "get, update או test"), event_reminders: S_("BOOLEAN", "תזכורות לאירועים"), default_reminder_minutes: S_("NUMBER", "ברירת המחדל לכל האירועים: כמה דקות לפני, 0 עד 1440"),
+		budget_percent_alert: S_("BOOLEAN", "התראה כשקטגוריה מגיעה לאחוז שנבחר מהתקרה"), budget_percent: S_("NUMBER", "האחוז, מספר שלם מ-1 עד 99"), budget_over_alert: S_("BOOLEAN", "התראה כשקטגוריה עוברת את התקרה"),
+		recurring_expenses: S_("BOOLEAN", "התראה יום לפני הוצאה קבועה"), morning_summary: S_("BOOLEAN", "תקציר בוקר"), morning_time: S_("STRING", "שעת תקציר הבוקר, HH:MM"),
+		quiet_from: S_("STRING", "תחילת שעות השקט, HH:MM"), quiet_to: S_("STRING", "סוף שעות השקט, HH:MM"), show_amounts: S_("BOOLEAN", "הצגת סכומים במסך הנעילה"),
+	}, ["action"]),
 	fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
 ];
 
@@ -44,7 +50,7 @@ export const STEP: Record<string, string> = {
 	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
 	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
 	manage_recurring: "מסתכל על ההוצאות הקבועות", create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
-	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", save_memory: "שומר לזיכרון",
+	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", save_memory: "שומר לזיכרון",
 };
 // what the tool really returned, written by code and not by the model
 export function stepResult(name: string, r: any): string {
@@ -61,6 +67,7 @@ export function stepResult(name: string, r: any): string {
 		}
 		case "add_expense": return `${r.category}: ${r.category_total}${r.cap ? ` מתוך ${r.cap}` : ""} ₪`;
 		case "manage_recurring": return r.items ? (r.items.length === 1 ? "הוצאה קבועה אחת" : `${r.items.length} הוצאות קבועות`) : r.deleted ? "נמחק: " + clip(r.deleted, 40) : `${clip(r.item.name, 40)}: ${r.item.amount} ₪`;
+		case "manage_notifications": return r.sent ? "התראת הבדיקה נשלחה" : r.updated ? "ההגדרות נשמרו" : r.active_on_a_phone ? "ההתראות פעילות" : "ההתראות לא פעילות";
 		case "log_separate": return `${r.name}: ${r.balance} ₪`;
 	}
 	return "בוצע";
