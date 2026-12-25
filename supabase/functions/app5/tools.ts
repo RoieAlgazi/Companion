@@ -15,6 +15,7 @@ export const DECL = [
 	fd("delete_calendar_event", "מחיקת אירוע. confirmed=true רק אחרי שהמשתמש אישר במפורש. באירוע קבוע: בלי only_date נמחקת כל הסדרה, עם only_date (YYYY-MM-DD) מבוטל רק המופע בתאריך הזה.", { id: S_("STRING"), confirmed: S_("BOOLEAN"), only_date: S_("STRING") }, ["id", "confirmed"]),
 	fd("find_free_slots", "מחשב חלונות זמן פנויים ביומן. מחזיר לכל יום בטווח את האירועים שלו, האם הוא ריק לגמרי, וחלונות פנויים באורך המבוקש. השתמש בו תמיד כשצריך להציע זמן, לא לנחש מהזיכרון.", { from_date: S_("STRING", "YYYY-MM-DD, תאריך מקומי"), to_date: S_("STRING", "YYYY-MM-DD, עד 31 ימים"), duration_minutes: S_("NUMBER", "משך הפעילות בדקות"), earliest_time: S_("STRING", "HH:MM, תחילת היום האפשרי (ברירת מחדל 08:00)"), latest_time: S_("STRING", "HH:MM, סוף היום האפשרי, למשל שעת השינה. אחרי חצות מותר (ברירת מחדל 23:00)"), weekdays: { type: "ARRAY", items: { type: "NUMBER" }, description: "ימים מותרים, 0=ראשון ... 6=שבת. ריק = כל הימים" }, buffer_minutes: S_("NUMBER", "מרווח לפני/אחרי אירועים, ברירת מחדל 15") }, ["from_date", "to_date", "duration_minutes"]),
 	fd("get_budget_summary", "סיכום תקציב: קטגוריות, נושאים נפרדים וסך הכסף. month בפורמט YYYY-MM (ברירת מחדל החודש הנוכחי).", { month: S_("STRING") }),
+	fd("get_period_summary", "סיכום של שבוע (ראשון עד שבת) או של חודש, גם של תקופה שעברה וגם \"עד עכשיו\". אותם מספרים כמו במסך הסיכומים.", { kind: S_("STRING", "week או month"), period: S_("STRING", "לחודש: YYYY-MM. לשבוע: תאריך כלשהו בתוך השבוע, YYYY-MM-DD. ריק = התקופה הנוכחית. חודש בלי שנה = הפעם האחרונה שהיה") }, ["kind"]),
 	fd("check_purchase", "בודק אם כדאי לבצע קנייה לפני שקונים. מחשב תקרה, קצב לפי היום בחודש, תקציב שבועי, סך ההוצאות החודש, חיסכון וכסף פנוי, ומחזיר verdict ו-reasons. לא רושם שום הוצאה. חובה לקרוא לו לפני כל המלצה אם לקנות.", { category: S_("STRING", "הקטגוריה הקיימת הכי מתאימה, למשל אוכל להמבורגר"), price: S_("NUMBER", "המחיר בשקלים. רק מחיר שהמשתמש אמר, לא ניחוש. אם לא ידוע לא שולחים"), alternative_price: S_("NUMBER", "כמה תעלה החלופה, אם יש כזאת והיא לא בחינם") }, ["category"]),
 	fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
 	fd("manage_recurring", "הוצאות קבועות: תשלומים שנרשמים לבד כל חודש. list מציג את כולן עם החיוב הבא, create מוסיף (חובה name, amount, day, category), update משנה (סכום חדש חל רק על חודשים שעוד לא נרשמו), pause משהה, resume מחזיר, skip מדלג על חודש אחד, unskip מבטל דילוג, delete מוחק (דורש confirmed=true אחרי אישור מפורש).", {
@@ -36,6 +37,8 @@ export const DECL = [
 		action: S_("STRING", "get, update או test"), event_reminders: S_("BOOLEAN", "תזכורות לאירועים"), default_reminder_minutes: S_("NUMBER", "ברירת המחדל לכל האירועים: כמה דקות לפני, 0 עד 1440"),
 		budget_percent_alert: S_("BOOLEAN", "התראה כשקטגוריה מגיעה לאחוז שנבחר מהתקרה"), budget_percent: S_("NUMBER", "האחוז, מספר שלם מ-1 עד 99"), budget_over_alert: S_("BOOLEAN", "התראה כשקטגוריה עוברת את התקרה"),
 		recurring_expenses: S_("BOOLEAN", "התראה יום לפני הוצאה קבועה"), morning_summary: S_("BOOLEAN", "תקציר בוקר"), morning_time: S_("STRING", "שעת תקציר הבוקר, HH:MM"),
+		weekly_summary: S_("BOOLEAN", "סיכום שבועי"), weekly_day: S_("NUMBER", "היום של הסיכום השבועי, 0=ראשון ... 6=שבת"), weekly_time: S_("STRING", "שעת הסיכום השבועי, HH:MM"),
+		monthly_summary: S_("BOOLEAN", "סיכום חודשי, ב-1 בחודש"), monthly_time: S_("STRING", "שעת הסיכום החודשי, HH:MM"),
 		quiet_from: S_("STRING", "תחילת שעות השקט, HH:MM"), quiet_to: S_("STRING", "סוף שעות השקט, HH:MM"), show_amounts: S_("BOOLEAN", "הצגת סכומים במסך הנעילה"),
 	}, ["action"]),
 	fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
@@ -48,7 +51,7 @@ for (const d of DECL as any[]) {
 }
 export const STEP: Record<string, string> = {
 	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
-	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
+	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", get_period_summary: "מכין סיכום", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
 	manage_recurring: "מסתכל על ההוצאות הקבועות", create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
 	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", save_memory: "שומר לזיכרון",
 };
@@ -61,6 +64,7 @@ export function stepResult(name: string, r: any): string {
 		case "update_calendar_event": return "עודכן: " + clip(r.updated?.title, 40);
 		case "find_free_slots": { const n = r.days.filter((d: any) => d.free_windows.length).length; return !n ? "אין זמן פנוי מתאים" : n === 1 ? "יום אחד עם זמן פנוי" : `${n} ימים עם זמן פנוי`; }
 		case "get_budget_summary": return r.total_spent === undefined ? "אין נתונים לחודש הזה" : `סך ההוצאות: ${r.total_spent} ₪`;
+		case "get_period_summary": return `${r.kind === "week" ? "הוצאות השבוע" : "הוצאות החודש"}${r.so_far ? " עד עכשיו" : ""}: ${r.kind === "week" ? r.spent : r.out} ₪`;
 		case "check_purchase": {
 			const c = r.category, d = r.days_left_after_today;
 			return `${c.name}: ${c.spent}${typeof c.cap === "number" ? ` מתוך ${c.cap}` : ""} ₪ · ${d === 0 ? "היום האחרון בחודש" : d === 1 ? "נשאר יום אחד בחודש" : `נשארו ${d} ימים בחודש`}`;

@@ -2,6 +2,7 @@ import { authorized, CORS, gemini, json, sb } from "./config.ts";
 import { clip, DECL, STEP, stepResult } from "./tools.ts";
 import { recurring } from "./recurring.ts";
 import { leadText, notify, reminderOf } from "./notify.ts";
+import { potSnap, potTrack, summaries } from "./summary.ts";
 import { cronAllowed } from "./push.ts";
 import { tts } from "./voice.ts";
 import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
@@ -116,9 +117,10 @@ async function getRow(id = USER) {
 async function mutate(tz: string, fn: (S: any) => any) {
 	for (let i = 0; i < 4; i++) {
 		const row = await getRow();
-		const S = norm(row?.state ?? { cur: monthKey(tz), theme: "auto", months: {} });
+		const S = norm(row?.state ?? { cur: monthKey(tz), theme: "auto", months: {} }), pots = potSnap(S);
 		const out = fn(S);
 		if (out?.error || out?.unchanged) return out;
+		potTrack(pots, S, monthKey(HOME_TZ)); // a deposit by hand has no other record
 		if (!row) {
 			const { error } = await sb.from("app_state").insert({ user_id: USER, state: S, version: 1 });
 			if (!error) return out;
@@ -452,31 +454,44 @@ async function recurringList() {
 	const m = S.months[monthKey(HOME_TZ)] ?? S.months[Object.keys(S.months).sort().pop() as string];
 	return { today: localParts(now, HOME_TZ).date, items: REC.list(S, now), categories: (m?.cats ?? defCats()).map((c: any) => ({ name: c.name, icon: c.icon })), registered, recent: REC.recent(S, now) };
 }
+// ---------- weekly and monthly summaries ----------
+const eventsIn = (from: number, to: number) => fetchEvents(new Date(from).toISOString(), new Date(to).toISOString(), HOME_TZ, "id,title,start_at,end_at,location,recur,reminder,created_at");
+function openNow(state: any, now: number) {
+	const S = norm(structuredClone(state));
+	getMonth(S, localParts(now, HOME_TZ).date.slice(0, 7));
+	REC.applyDue(S, now);
+	return S;
+}
+const SUM = summaries({
+	r2, plain, addDays, allDay, money: homeMoney, events: eventsIn, load: () => getRow(), open: openNow,
+	local: (ms) => localParts(ms, HOME_TZ),
+	at: (date, hhmm) => zoned(date, hhmm, HOME_TZ),
+	savePlan: (S, key) => planOn(S, key) ? saveFor(S, S.months[key]?.salary) : 0,
+	pending: (S, key) => REC.pending(S, key),
+	currency: async () => (await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle()).data?.settings?.cur ?? "₪",
+});
+
 // ---------- notifications ----------
 const NOTIFY = notify({
 	r2, plain, addDays, allDay, money: homeMoney,
 	local: (ms) => localParts(ms, HOME_TZ),
 	at: (date, hhmm) => zoned(date, hhmm, HOME_TZ),
-	events: (from, to) => fetchEvents(new Date(from).toISOString(), new Date(to).toISOString(), HOME_TZ, "id,title,start_at,end_at,location,recur,reminder,created_at"),
+	events: eventsIn,
 	load: () => getRow(),
+	summary: (kind, period, now) => SUM.get(kind, period, now, true),
 	version: async () => {
 		const { data, error } = await sb.from("app_state").select("version").eq("user_id", USER).maybeSingle();
 		if (error) throw new Error(error.message);
 		return data?.version ?? 0;
 	},
-	open: (state, now) => {
-		const S = norm(structuredClone(state));
-		getMonth(S, localParts(now, HOME_TZ).date.slice(0, 7));
-		REC.applyDue(S, now);
-		return S;
-	},
+	open: openNow,
 	recurring: (S, now) => REC.list(S, now),
 });
 // what the bot gets back for a reminder time that does not exist
 const badReminder = { error: "תזכורת אפשר לקבוע מ-0 (בזמן האירוע) עד 1440 דקות (יום לפני), או -1 בלי תזכורת" };
 
 // tools that answer about money or change it: what is due is written before them
-const MONEY = new Set(["get_budget_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
+const MONEY = new Set(["get_budget_summary", "get_period_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
 
 // ---------- tools ----------
 async function runTool(name: string, a: any, tz: string): Promise<any> {
@@ -535,6 +550,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 				const S = norm(row?.state ?? { months: {}, wallet: { on: false, amount: 0 } });
 				return summary(S, a.month || monthKey(tz), tz);
 			}
+			case "get_period_summary": return await SUM.bot(a);
 			case "check_purchase": {
 				const row = await getRow();
 				const S = norm(row?.state ?? { months: {}, wallet: { on: false, amount: 0 } });
@@ -724,13 +740,14 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 - הכלל החשוב ביותר: אסור לומר שפעולה בוצעה, נשלחה, נשמרה, עודכנה או נמחקה, אלא אם כלי שעושה בדיוק את זה רץ עכשיו, בתשובה להודעה האחרונה של המשתמש, והחזיר הצלחה. זה נכון גם אם המשתמש מבקש שוב משהו שכבר נעשה קודם בשיחה: קרא לכלי שוב. מה שנאמר קודם בשיחה הוא לא הוכחה שמשהו בוצע.
 - אם אין לך כלי מתאים, אמור בפשטות שאתה לא יכול לעשות את זה מהצ'אט. אם אפשר לעשות את זה באפליקציה, כתוב איפה. אם אי אפשר גם שם, אמור רק את זה, ואל תמציא מקום או דרך. מותר להציע עזרה שלא דורשת כלי, כמו לנסח טקסט, ולומר שהמשתמש יצטרך לשלוח אותו בעצמו.
 - אם כלי החזיר error, אמור שזה לא הצליח ולמה, במילים פשוטות. אם רק חלק מהפעולות הצליחו, אמור מה כן ומה לא.
-- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת. חוץ מהפרופיל יש מסך יומן ומסך הוצאות.
+- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת, סיכומים (כל הסיכומים השבועיים והחודשיים). חוץ מהפרופיל יש מסך יומן ומסך הוצאות.
 - מחיקת אירוע, מחיקת נושא נפרד לצמיתות, מחיקת הוצאה קבועה ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
 - סך הכסף מחולק לבנק, ביט ומזומן ומתעדכן אוטומטית. כל הוצאה יורדת מהבנק, אלא אם המשתמש אמר ששילם בביט (account=bit) או במזומן (account=cash). אל תשאל מאיפה שולם אם הוא לא אמר. משיכת מזומן או העברה בין המקומות = move_money, לא הוצאה. לקביעת יתרה או הסתרה: set_wallet.
 - לקטגוריות יש תקרה חודשית. אם אחרי הוצאה status הוא near או over, ציין זאת במשפט קצר ובלי הטפות.
 - שאלות כמו "כמה נשאר לי השבוע?": קרא ל-get_budget_summary וענה לפי this_week.left_this_week ולפי התקרה של הקטגוריה.
+- סיכום של שבוע או חודש ("תסכם לי את השבוע", "איך היה דצמבר?"): קרא ל-get_period_summary וענה לפי המספרים שלו בלבד, בקצרה, בלי לחשב לבד. אם so_far=true אמור שזה "עד עכשיו". בחודש: כמה נכנס (in), יצא (out), נחסך (saved) ונשאר (left). הוצאות חריגות (odd) הזכר בנפרד, עם הסכום בלעדיהן (regular_out). בשבוע: כמה הוצא, הקטגוריה הגדולה, הקצב (pace: ok=מתאים לתקציב, fast=קצת מהיר, over=מעל התקציב, none=אין משכורת להשוות אליה) ומה מחכה בשבוע הבא. tip היא ההצעה לחודש הבא, אל תוסיף הצעות משלך. אל תכתוב באיזה יום הוא קנה, כי נשמר רק זמן הרישום.
 - תוכנית חיסכון: כשהמשתמש אומר שנכנסה משכורת, קרא ל-set_salary עם received=true ודווח כמה נכנס לכל קופה. אל תרשום משכורת גם עם set_wallet, כי זה יספור אותה פעמיים.
 - הוצאות קבועות (שכירות, מנוי, ביטוח וכל תשלום שחוזר כל חודש) מנוהלות עם manage_recurring, לא עם אירוע ביומן ולא עם add_expense. הן נרשמות לבד ביום שלהן, אז אל תרשום אותן גם עם add_expense. אם חסר סכום או יום בחודש, שאל ואל תנחש. בחר את הקטגוריה הקיימת המתאימה. אם אין מתאימה, הצע ליצור אותה, ורק אחרי הסכמה שלח create_category=true. "לדלג החודש" = skip, "להפסיק בינתיים" = pause, מחיקה רק אחרי אישור מפורש בהודעה נפרדת.
 - recurring_not_charged_yet הוא כסף תפוס של הוצאות קבועות שעוד לא ירדו. בשאלה כמה נשאר החודש ענה לפי left_to_spend_after_savings אם הוא קיים, אחרת לפי left_after_recurring, ואם גם הוא לא קיים לפי left. אם יש כסף תפוס ציין אותו בקצרה.
@@ -836,6 +853,11 @@ Deno.serve(async (req) => {
 			return json(r, r.error ? 400 : 200);
 		}
 		if (body.action === "home_summary") return json(await homeSummary());
+		if (/^summary_/.test(body.action ?? "")) {
+			if (body.action === "summary_list") return json(await SUM.list());
+			const r = body.action === "summary_get" ? await SUM.get(body.kind, body.period) : body.action === "summary_mark" ? await SUM.mark(body.period, body.id, body.on) : { error: "פעולה לא מוכרת" };
+			return json(r, r.error ? 400 : 200);
+		}
 		if (body.action === "recurring_list") return json(await recurringList());
 		if (body.action === "recurring_save") {
 			const r = await manageRecurring(body.change ?? {});
@@ -869,9 +891,10 @@ Deno.serve(async (req) => {
 			}
 			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
 			if (error) return json({ error: error.message }, 500);
+			const sums = await SUM.restore(d.summaries);
 			await NOTIFY.restored(d.notify);
 			await prune();
-			return json({ restored: true, events: rows.length, settings: d.settings ?? null });
+			return json({ restored: true, events: rows.length, summaries: sums, settings: d.settings ?? null });
 		}
 		if (body.action === "import_all") {
 			const d = body.data ?? {};
@@ -905,8 +928,9 @@ Deno.serve(async (req) => {
 				await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
 				nMem = items.length;
 			}
+			const sums = await SUM.restore(d.summaries);
 			await NOTIFY.restored(d.notify);
-			return json({ events: nEv, state: st, memories: nMem });
+			return json({ events: nEv, state: st, memories: nMem, summaries: sums });
 		}
 		if (body.action === "list") {
 			return json({ events: await fetchEvents(body.from, body.to, tz) });
@@ -924,8 +948,14 @@ Deno.serve(async (req) => {
 			}
 			if ((body.version ?? 0) !== row.version) return json({ conflict: true, version: row.version, state: row.state });
 			if (body.importing || bigLoss(row.state, body.state)) await backup(body.importing ? "before_import" : "before_reset", tz);
+			const next = REC.keep(row.state, body.state);
+			// the phone does not know the list of deposits by hand, so the server keeps it and adds what changed now
+			if (next && typeof next === "object" && !body.importing) {
+				if (row.state?.potLog) next.potLog = row.state.potLog; else delete next.potLog;
+				potTrack(potSnap(row.state), next, monthKey(HOME_TZ));
+			}
 			const { data, error } = await sb.from("app_state")
-				.update({ state: REC.keep(row.state, body.state), version: row.version + 1, updated_at: new Date().toISOString() })
+				.update({ state: next, version: row.version + 1, updated_at: new Date().toISOString() })
 				.eq("user_id", USER).eq("version", row.version).select("version");
 			if (error) return json({ error: error.message }, 500);
 			if (!data?.length) { const cur = await getRow(); return json({ conflict: true, version: cur?.version ?? 0, state: cur?.state }); }

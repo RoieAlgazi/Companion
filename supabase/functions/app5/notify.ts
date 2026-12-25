@@ -3,6 +3,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { sb } from "./config.ts";
 import { clip } from "./tools.ts";
+import { monthName } from "./summary.ts";
 import { publicKey, readSub, send, type Sub } from "./push.ts";
 
 type Helpers = {
@@ -18,22 +19,26 @@ type Helpers = {
 	version: () => Promise<number>;
 	open: (state: any, now: number) => any; // a copy of the expenses with this month open and what is due charged. Never saved
 	recurring: (S: any, now: number) => { id: string; name: string; amount: number; category: string; next_charge: string | null }[];
+	summary: (kind: "week" | "month", period: string, now: number) => Promise<any>; // the same numbers as the summary screen, and it is saved
 };
 type Note = {
 	keys: string[]; // written to push_sent before sending
 	also?: string[]; // written after it was sent: what this one makes needless
-	title: string; body: string; go: "cal" | "exp" | "home"; date?: string; ttl: number; urgent?: boolean;
+	title: string; body: string; go: "cal" | "exp" | "home" | "week" | "month"; date?: string; ttl: number; urgent?: boolean;
 };
 
 const USER = "me", MIN = 60000, DAY = 1440;
-const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, lead: 30, morningAt: "08:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
+const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, lead: 30, morningAt: "08:00", weekly: true, weeklyDay: 6, weeklyAt: "20:00", monthly: true, monthlyAt: "09:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
 type Settings = typeof DEF;
 // the names of the settings in the bot's tool
 const BOT: Record<string, keyof Settings> = {
 	event_reminders: "events", default_reminder_minutes: "lead", budget_percent_alert: "near", budget_percent: "pct", budget_over_alert: "over",
-	recurring_expenses: "rec", morning_summary: "morning", morning_time: "morningAt", quiet_from: "qFrom", quiet_to: "qTo", show_amounts: "show",
+	recurring_expenses: "rec", morning_summary: "morning", morning_time: "morningAt", weekly_summary: "weekly", weekly_day: "weeklyDay", weekly_time: "weeklyAt",
+	monthly_summary: "monthly", monthly_time: "monthlyAt", quiet_from: "qFrom", quiet_to: "qTo", show_amounts: "show",
 };
 const REC_AT = "10:00", LATE = 120; // the morning summary may be up to two hours late
+const KINDS = ["events", "rec", "morning", "weekly", "monthly"] as const; // each one remembers since when it is on
+const ASKED = "2026-12"; // this month is sent also if it ended before the summaries were turned on
 const name = (v: any, n = 80) => `\u2068${clip(v, n)}\u2069`; // keeps an English name in its place inside a Hebrew sentence
 const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
 
@@ -45,11 +50,12 @@ export function leadText(m: number) {
 
 export function clean(raw: any, base: Settings = DEF): Settings {
 	const o: any = { ...base }, r = raw && typeof raw === "object" ? raw : {};
-	for (const k of ["events", "near", "over", "rec", "morning", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
-	for (const k of ["morningAt", "qFrom", "qTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])) o[k] = r[k];
+	for (const k of ["events", "near", "over", "rec", "morning", "weekly", "monthly", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
+	for (const k of ["morningAt", "weeklyAt", "monthlyAt", "qFrom", "qTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])) o[k] = r[k];
 	const l = reminderOf(r.lead ?? null);
 	if (l !== null && l >= 0) o.lead = l;
 	if (Number.isInteger(r.pct) && r.pct >= 1 && r.pct <= 99) o.pct = r.pct;
+	if (Number.isInteger(r.weeklyDay) && r.weeklyDay >= 0 && r.weeklyDay <= 6) o.weeklyDay = r.weeklyDay;
 	if (["₪", "$", "€", "£"].includes(r.cur)) o.cur = r.cur;
 	return o;
 }
@@ -167,12 +173,55 @@ export function notify(h: Helpers) {
 		return [{ keys: [`morning:${today}`], title: hhmm < "12:00" ? "בוקר טוב" : "התקציר להיום", body: lines.join("\n"), go: "home", ttl: 3 * 3600 }];
 	}
 
-	// Notifications that have an hour. To add a weekly or a monthly summary: one more line, with `on` for its day.
-	// Each one is built only while its hour is open, and `keys` makes sure it is sent once
-	const TIMED: { type: "rec" | "morning"; at: (s: Settings) => string; late: number; on?: (date: string) => boolean; make: (s: Settings, state: any, now: number) => Note[] | Promise<Note[]> }[] = [
+	// ---------- 5. the weekly and the monthly summary. The numbers come from summary.ts ----------
+	const weekday = (date: string) => new Date(date + "T12:00:00Z").getUTCDay();
+	// `day` is the day it was meant for: on a Saturday the week that ends now, on another day the last one that ended
+	const weekOf = (day: string) => h.addDays(day, weekday(day) === 6 ? -6 : -weekday(day) - 7);
+	const monthBefore = (day: string) => h.addDays(day.slice(0, 7) + "-01", -1).slice(0, 7);
+	// a period that ended before this notification was turned on is not news
+	const ended = (day: string, since = 0) => h.at(day, "00:00") >= since;
+	async function weekNote(s: Settings, _state: any, now: number, day: string, since?: number): Promise<Note[]> {
+		const period = weekOf(day);
+		if (!ended(h.addDays(period, 7), since)) return [];
+		const d = await h.summary("week", period, now);
+		if (d.error) return [];
+		const p = d.pace, lines = [!d.spent ? "לא נרשמו הוצאות השבוע." : `הוצאת ${sum(s, d.spent)}${d.top ? `, הכי הרבה על ${name(d.top.name, 40)}` : ""}.`];
+		if (p.kind === "ok") lines.push(p.days ? `הקצב מתאים לתקציב: בערך ${sum(s, p.per_day)} ליום עד סוף החודש.` : "החודש נגמר בתוך התקציב.");
+		else if (p.kind === "fast") lines.push(`הקצב קצת מהיר: נשארו בערך ${sum(s, p.per_day)} ליום עד סוף החודש.`);
+		else if (p.kind === "over") lines.push(`החודש עברת את התקציב ב-${sum(s, p.amount)}.`);
+		return [{ keys: [`week:${period}`], title: "הסיכום השבועי מוכן", body: s.show ? lines.join("\n") : "אפשר לפתוח ולראות איך עבר השבוע.", go: "week", date: period, ttl: 12 * 3600 }];
+	}
+	async function monthNote(s: Settings, _state: any, now: number, day: string, since?: number): Promise<Note[]> {
+		const period = monthBefore(day);
+		if (period !== ASKED && !ended(day.slice(0, 7) + "-01", since)) return [];
+		const d = await h.summary("month", period, now);
+		if (d.error) return [];
+		const lines = [`${d.in ? `נכנסו ${sum(s, d.in)}, יצאו` : "יצאו"} ${sum(s, d.out)}${d.saved > 0 ? `, נחסכו ${sum(s, d.saved)}` : ""}.`];
+		if (d.left !== null) lines.push(d.left < 0 ? `יצאו ${sum(s, -d.left)} יותר ממה שנכנס.` : `נשארו ${sum(s, d.left)}.`);
+		return [{ keys: [`month:${period}`], title: `הסיכום של ${monthName(period)} מוכן`, body: s.show ? lines.join("\n") : "אפשר לפתוח ולראות איך עבר החודש.", go: "month", date: period, ttl: 24 * 3600 }];
+	}
+
+	// Notifications that have an hour. `on` picks the day. Each one is built only while its hour is open, and `keys` makes sure it is sent once.
+	// With `on`, an hour late in the evening that falls in the quiet hours moves to the next morning and not back to the morning of the same day
+	type Timed = {
+		type: "rec" | "morning" | "weekly" | "monthly"; at: (s: Settings) => string; late: number; on?: (s: Settings, date: string) => boolean;
+		make: (s: Settings, state: any, now: number, day: string, since?: number) => Note[] | Promise<Note[]>;
+	};
+	const TIMED: Timed[] = [
 		{ type: "rec", at: () => REC_AT, late: DAY, make: recNotes },
 		{ type: "morning", at: (s) => s.morningAt, late: LATE, make: morningNote },
+		{ type: "weekly", at: (s) => s.weeklyAt, late: 12 * 60, on: (s, d) => weekday(d) === s.weeklyDay, make: weekNote },
+		{ type: "monthly", at: (s) => s.monthlyAt, late: DAY, on: (_s, d) => d.endsWith("-01"), make: monthNote },
 	];
+
+	// the day whose hour is open now, or nothing
+	function openDay(t: Timed, s: Settings, now: number, since: number): string | undefined {
+		const today = h.local(now).date, want = t.at(s);
+		return (t.on ? [today, h.addDays(today, -1)] : [today]).filter((d) => !t.on || t.on(s, d)).find((d) => {
+			const next = !!t.on && isQuiet(s, want) && want >= s.qTo, due = h.at(next ? h.addDays(d, 1) : d, awake(s, want));
+			return now >= due && now < due + t.late * MIN && (due >= since || t.type === "monthly" && monthBefore(d) === ASKED);
+		});
+	}
 
 	// ---------- settings ----------
 	async function row() {
@@ -193,7 +242,7 @@ export function notify(h: Helpers) {
 		// only the mark that changed: a crossing that still waits for the end of the quiet hours is not lost
 		const which = { near: s.near && (!r.s.near || s.pct !== r.s.pct), over: s.over && !r.s.over };
 		if (which.near || which.over) await baseline(s, now, which);
-		for (const k of ["events", "rec", "morning"] as const) if (s[k] && !r.s[k]) meta.since[k] = now;
+		for (const k of KINDS) if (s[k] && !r.s[k]) meta.since[k] = now;
 		if (s.lead !== r.s.lead) meta.def = { prev: r.s.lead, at: now };
 		await store(s, meta);
 		return s;
@@ -214,7 +263,7 @@ export function notify(h: Helpers) {
 				if (!sub || !device) return { error: "הרישום להתראות לא תקין" };
 				const s = clean(b.settings, (await row()).s);
 				await baseline(s, now);
-				await store(s, { since: { events: now, rec: now, morning: now } });
+				await store(s, { since: Object.fromEntries(KINDS.map((k) => [k, now])) });
 				fail((await sb.from("push_subscriptions").upsert({ user_id: USER, device, ...sub, created_at: new Date(now).toISOString() })).error);
 				break;
 			}
@@ -262,7 +311,7 @@ export function notify(h: Helpers) {
 		if (!Object.keys(want).length) return { error: "לא נשלחה אף הגדרה לשינוי" };
 		// all or nothing: a value that the profile would not accept changes nothing
 		const s: any = clean(want), bad = Object.keys(BOT).filter((k) => BOT[k] in want && s[BOT[k]] !== want[BOT[k]]);
-		if (bad.length) return { error: `ערך לא תקין: ${bad.join(", ")}. שום הגדרה לא השתנתה. אחוז: מספר שלם מ-1 עד 99. זמן לפני אירוע: 0 עד 1440 דקות. שעה: HH:MM. מתג: true או false` };
+		if (bad.length) return { error: `ערך לא תקין: ${bad.join(", ")}. שום הגדרה לא השתנתה. אחוז: מספר שלם מ-1 עד 99. זמן לפני אירוע: 0 עד 1440 דקות. יום בשבוע: 0 (ראשון) עד 6 (שבת). שעה: HH:MM. מתג: true או false` };
 		return { updated: Object.keys(BOT).filter((k) => BOT[k] in want), ...view(await save(want)) };
 	}
 
@@ -300,15 +349,13 @@ export function notify(h: Helpers) {
 		if (isQuiet(s, hhmm)) return { sent };
 
 		// money: the expenses are read again only when something changed, a new day started or an hour opened
-		const hours = TIMED.filter((t) => {
-			const due = h.at(today, awake(s, t.at(s)));
-			return s[t.type] && (!t.on || t.on(today)) && now >= due && now < due + t.late * MIN && due >= (r.meta.since?.[t.type] ?? 0);
-		});
+		const since = (t: Timed) => r.meta.since?.[t.type] ?? 0;
+		const hours = TIMED.filter((t) => s[t.type]).map((t) => ({ ...t, day: openDay(t, s, now, since(t))! })).filter((t) => t.day);
 		if (!s.near && !s.over && !hours.length) return { sent };
 		const sig = (v: number) => [today, v, ...hours.map((t) => t.type)].join("|");
 		if (sig(await h.version()) === r.seen) return { sent };
 		const data = await h.load(), state = data?.state;
-		for (const t of hours) for (const n of await t.make(s, state, now)) await deliver(n);
+		for (const t of hours) for (const n of await t.make(s, state, now, t.day, since(t))) await deliver(n);
 		for (const n of budgetNotes(s, state, now)) await deliver(n);
 		if (!again && r.updated) fail((await sb.from("notify_settings").update({ seen: sig(data?.version ?? 0) }).eq("user_id", USER).eq("updated_at", r.updated)).error);
 		return { sent };
