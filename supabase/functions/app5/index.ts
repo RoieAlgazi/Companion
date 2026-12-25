@@ -1,5 +1,6 @@
 import { authorized, CORS, gemini, json, sb } from "./config.ts";
 import { clip, DECL, STEP, stepResult } from "./tools.ts";
+import { recurring } from "./recurring.ts";
 import { tts } from "./voice.ts";
 import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
 
@@ -49,9 +50,10 @@ function norm(s: any) {
 	return s;
 }
 const monthKey = (tz: string) => new Date().toLocaleDateString("en-CA", { timeZone: tz }).slice(0, 7);
-function getMonth(S: any, key: string) {
+function getMonth(S: any, key: string, past = false) {
 	if (!S.months[key]) {
-		const prev = S.months[Object.keys(S.months).sort().pop() as string];
+		const ks = Object.keys(S.months).sort();
+		const prev = S.months[((past && ks.filter((k) => k < key).pop()) || ks.pop()) as string];
 		const n = newMonth();
 		if (prev) {
 			n.cats = prev.cats.map((c: any) => ({ id: uid(), name: c.name, icon: c.icon, amount: 0, cap: c.cap, wk: c.wk }));
@@ -59,7 +61,7 @@ function getMonth(S: any, key: string) {
 			n.salary = prev.salary; n.salaryName = prev.salaryName;
 		}
 		S.months[key] = n;
-		S.cur = key;
+		if (!past) S.cur = key;
 	}
 	return S.months[key];
 }
@@ -114,7 +116,7 @@ async function mutate(tz: string, fn: (S: any) => any) {
 		const row = await getRow();
 		const S = norm(row?.state ?? { cur: monthKey(tz), theme: "auto", months: {} });
 		const out = fn(S);
-		if (out?.error) return out;
+		if (out?.error || out?.unchanged) return out;
 		if (!row) {
 			const { error } = await sb.from("app_state").insert({ user_id: USER, state: S, version: 1 });
 			if (!error) return out;
@@ -138,8 +140,10 @@ const summary = (S: any, key: string, tz: string) => {
 	const m = S.months[key];
 	if (!m) return { month: key, note: "אין נתונים לחודש הזה" };
 	const total = r2(m.cats.reduce((a: number, c: any) => a + c.amount, 0));
+	const wait = key === monthKey(tz) ? REC.pending(S, key) : null;
 	return {
 		month: key, salary: m.salary, total_spent: total, left: r2(m.salary - total),
+		...(wait?.total ? { recurring_not_charged_yet: { total: wait.total, list: wait.list }, left_after_recurring: r2(m.salary - total - wait.total) } : {}),
 		categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount, ...capInfo(c) })),
 		separate_from_budget: m.seps.map((x: any) => ({ name: x.name, balance: x.amount, shown: !x.hidden })),
 		total_money: S.wallet.on ? S.wallet.amount : "לא מוגדר (לא מוצג באפליקציה)",
@@ -148,7 +152,7 @@ const summary = (S: any, key: string, tz: string) => {
 		...(S.plan && S.pots ? {
 			savings: {
 				rule: `${S.plan.base} בסיס + ${S.plan.pct}% מכל שקל מעל ${S.plan.thr}, החל מחודש ${S.plan.start}`,
-				...(planOn(S, key) ? { target_this_month: saveFor(S, m.salary), left_to_spend_after_savings: r2(m.salary - saveFor(S, m.salary) - total), salary_received: !!m.salIn } : {}),
+				...(planOn(S, key) ? { target_this_month: saveFor(S, m.salary), left_to_spend_after_savings: r2(m.salary - saveFor(S, m.salary) - total - (wait?.total ?? 0)), salary_received: !!m.salIn } : {}),
 				pots: S.pots.map((x: any) => ({ name: x.name, saved: x.saved, goal: x.goal || undefined, due: x.due || undefined, share_percent: x.share })),
 			},
 		} : {}),
@@ -171,15 +175,20 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 	const reasons: string[] = [];
 	let level = 0; // 0 fine, 1 think twice, 2 better not
 	const hit = (l: number, t: string) => { level = Math.max(level, l); reasons.push(t); };
+	const soon = (n: number) => n ? `, כולל ${n} של הוצאות קבועות שעוד לא ירדו` : "";
 	const limits: number[] = []; // the highest price that still fits each rule
 
-	// 1. the monthly cap of the category: it must not be reached
-	const perDay = cap / dim;
+	// recurring expenses that were not charged yet are money that is already taken
+	const wait = REC.pending(S, key), waitCat = wait.inCategory(c), used = r2(c.amount + waitCat);
+	const fixed = r2(waitCat + m.log.filter((e: any) => e.rec && e.catId === c.id).reduce((x: number, e: any) => x + e.amount, 0));
+
+	// 1. the monthly cap of the category: it must not be reached. The daily pace is only about what is not recurring
+	const perDay = Math.max(0, cap - fixed) / dim;
 	if (cap) {
-		const left = r2(cap - c.amount), after = r2(c.amount + (price ?? 0));
+		const left = r2(cap - used), after = r2(used + (price ?? 0));
 		limits.push(left - 1, left - perDay * 0.5 * rest);
-		if (left <= 0) hit(2, `התקרה של ${c.name} כבר נוצלה: ${c.amount} מתוך ${cap}`);
-		else if (price && after >= cap) hit(2, `הקנייה תביא את ${c.name} ל-${after} מתוך תקרה של ${cap}`);
+		if (left <= 0) hit(2, `התקרה של ${c.name} כבר נוצלה: ${used} מתוך ${cap}${soon(waitCat)}`);
+		else if (price && after >= cap) hit(2, `הקנייה תביא את ${c.name} ל-${after} מתוך תקרה של ${cap}${soon(waitCat)}`);
 		else if (price && rest > 0) {
 			const d = (cap - after) / rest;
 			if (d < perDay * 0.5) hit(2, `אחרי הקנייה יישארו רק ${r2(cap - after)} ל-${rest} ימים (${r2(d)} ליום, לעומת ${r2(perDay)} ליום בתכנון)`);
@@ -194,9 +203,9 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 		else if (price && price > w.left_this_week) hit(2, `נשארו השבוע ${w.left_this_week}, והמחיר ${price}`);
 	}
 	// 3. the whole month, after savings
-	const save = planOn(S, key) ? saveFor(S, m.salary) : 0, budget = r2(m.salary - save), leftAll = r2(budget - total);
+	const save = planOn(S, key) ? saveFor(S, m.salary) : 0, budget = r2(m.salary - save), leftAll = r2(budget - total - wait.total);
 	if (m.salary > 0) {
-		if (leftAll <= 0) hit(1, `סך ההוצאות החודש (${total}) כבר מעל מה שתוכנן (${budget}${save ? " אחרי חיסכון" : ""})`);
+		if (leftAll <= 0) hit(1, `סך ההוצאות החודש (${r2(total + wait.total)}${soon(wait.total)}) כבר מעל מה שתוכנן (${budget}${save ? " אחרי חיסכון" : ""})`);
 		else {
 			limits.push(leftAll);
 			if (price && price > leftAll) hit(2, `נשארו החודש ${leftAll} להוצאות בכללי, והמחיר ${price}`);
@@ -206,12 +215,12 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 	// 4. money that is really free: the savings pots are part of the total, but they are not for spending
 	let free: number | undefined;
 	if (S.wallet.on) {
-		free = r2(S.wallet.amount - (S.pots ?? []).reduce((x: number, y: any) => x + (y.saved || 0), 0));
+		free = r2(S.wallet.amount - (S.pots ?? []).reduce((x: number, y: any) => x + (y.saved || 0), 0) - wait.total);
 		limits.push(free);
-		if (free <= 0) hit(2, "כל הכסף שיש כרגע שייך לקופות החיסכון");
+		if (free <= 0) hit(2, wait.total ? "כל הכסף שיש כרגע שייך לקופות החיסכון או להוצאות קבועות שעוד לא ירדו" : "כל הכסף שיש כרגע שייך לקופות החיסכון");
 		else if (price && price > free) hit(2, `הכסף הפנוי מחוץ לקופות החיסכון הוא ${free}`);
 	}
-	const wkAgo = nowMs - 7 * 864e5, recent = m.log.filter((e: any) => e.type === "cat" && e.name === c.name && e.amount > 0 && e.ts >= wkAgo);
+	const wkAgo = nowMs - 7 * 864e5, recent = m.log.filter((e: any) => e.type === "cat" && e.name === c.name && !e.rec && e.amount > 0 && e.ts >= wkAgo);
 	const old = Object.keys(S.months).filter((k) => k < key).sort().slice(-3).map((k) => S.months[k].cats.find((x: any) => x.name === c.name)?.amount).filter((x: any) => x > 0);
 	const max = limits.length ? Math.max(0, Math.floor(Math.min(...limits))) : null;
 	const next = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 1)).toISOString().slice(0, 10);
@@ -219,12 +228,13 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 		today, day_of_month: day, days_in_month: dim, days_left_after_today: rest,
 		category: {
 			name: c.name, spent: c.amount, cap: cap || "אין תקרה (בכוונה)",
-			...(cap ? { left_to_cap: r2(cap - c.amount), percent_of_cap_used: Math.round(c.amount / cap * 100), percent_of_month_passed: Math.round(day / dim * 100), ...(price ? { spent_after: r2(c.amount + price) } : {}) } : {}),
+			...(waitCat ? { recurring_not_charged_yet: waitCat } : {}),
+			...(cap ? { left_to_cap: r2(cap - used), percent_of_cap_used: Math.round(c.amount / cap * 100), percent_of_month_passed: Math.round(day / dim * 100), ...(price ? { spent_after: r2(used + price) } : {}) } : {}),
 			...(old.length ? { average_previous_months: r2(old.reduce((x: number, y: number) => x + y, 0) / old.length) } : {}),
 			bought_last_7_days: { times: recent.length, sum: r2(recent.reduce((x: number, y: any) => x + y.amount, 0)) },
 		},
 		...(w ? { this_week: w } : {}),
-		whole_month: { salary: m.salary || "עוד לא הוגדרה", total_spent: total, ...(save ? { savings_target: save } : {}), ...(m.salary > 0 ? { left_to_spend: leftAll } : {}) },
+		whole_month: { salary: m.salary || "עוד לא הוגדרה", total_spent: total, ...(wait.total ? { recurring_not_charged_yet: wait.total } : {}), ...(save ? { savings_target: save } : {}), ...(m.salary > 0 ? { left_to_spend: leftAll } : {}) },
 		...(free !== undefined ? { free_money_outside_savings: free } : {}),
 		highest_price_that_fits: max,
 		...(alt && price ? { saved_by_alternative: r2(price - alt) } : price ? { saved_by_not_buying: price } : {}),
@@ -379,11 +389,13 @@ function homeMoney(S: any, today: string) {
 	const key = today.slice(0, 7), m = S.months[key];
 	const spent = r2((m?.cats ?? []).reduce((a: number, c: any) => a + (+c.amount || 0), 0));
 	if (!(m?.salary > 0)) return { kind: "spent", amount: Math.max(0, Math.round(spent)) };
-	const left = r2(m.salary - (planOn(S, key) ? saveFor(S, m.salary) : 0) - spent);
+	// a recurring expense that was not charged yet this month is money that is already taken
+	const left = r2(m.salary - (planOn(S, key) ? saveFor(S, m.salary) : 0) - spent - REC.pending(S, key).total);
 	if (left < 0) return { kind: "over", amount: Math.ceil(-left) };
 	const dim = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 0)).getUTCDate();
-	// the share of today is set by what was left in the morning, and only what is spent today comes off it
-	const spentToday = r2(m.log.filter((e: any) => e.type === "cat" && localParts(+e.ts || 0, HOME_TZ).date === today).reduce((a: number, e: any) => a + (+e.amount || 0), 0));
+	// the share of today is set by what was left in the morning, and only what is spent today comes off it.
+	// a recurring expense is not spending of the day it is charged
+	const spentToday = r2(m.log.filter((e: any) => e.type === "cat" && !e.rec && localParts(+e.ts || 0, HOME_TZ).date === today).reduce((a: number, e: any) => a + (+e.amount || 0), 0));
 	const share = (left + spentToday) / (dim - +today.slice(8) + 1);
 	// never more than what is left for the whole month
 	return { kind: "left", amount: Math.max(0, Math.floor(r2(Math.min(share - spentToday, left)))) };
@@ -409,6 +421,37 @@ async function homeSummary() {
 	events.sort((a, b) => a.date.localeCompare(b.date) || +a.all_day - +b.all_day || Date.parse(a.start_at) - Date.parse(b.start_at));
 	return { day: today, events: events.slice(0, 60), money: homeMoney(norm(row.data?.state ?? {}), today) };
 }
+
+// ---------- recurring expenses ----------
+const REC = recurring({
+	r2, uid, plain, accOf, pay, month: getMonth,
+	dateOf: (ms) => localParts(ms, HOME_TZ).date,
+	noon: (date) => zoned(date, "12:00", HOME_TZ),
+});
+// Writes what is due. The version check in mutate makes sure two open devices never write the same expense twice
+async function chargeDue() {
+	const S = (await getRow())?.state;
+	if (!S || !REC.due(S, Date.now()).length) return [];
+	const r = await mutate(HOME_TZ, (S) => { const done = REC.applyDue(S, Date.now()); return { done, unchanged: !done.length }; });
+	if (r.error) throw new Error(r.error);
+	return r.done;
+}
+async function manageRecurring(a: any) {
+	const state = (await getRow())?.state;
+	if (state && !Array.isArray(state.recurring)) { // the first change in the data: only after a backup, and only if the change is valid
+		const test = REC.manage(norm(structuredClone(state)), a, Date.now());
+		if (test.error) return test;
+		await backup("manual", HOME_TZ);
+	}
+	return await mutate(HOME_TZ, (S) => REC.manage(S, a, Date.now()));
+}
+async function recurringList() {
+	const registered = await chargeDue(), S = norm((await getRow())?.state ?? {}), now = Date.now();
+	const m = S.months[monthKey(HOME_TZ)] ?? S.months[Object.keys(S.months).sort().pop() as string];
+	return { today: localParts(now, HOME_TZ).date, items: REC.list(S, now), categories: (m?.cats ?? defCats()).map((c: any) => ({ name: c.name, icon: c.icon })), registered, recent: REC.recent(S, now) };
+}
+// tools that answer about money or change it: what is due is written before them
+const MONEY = new Set(["get_budget_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
 
 // ---------- tools ----------
 async function runTool(name: string, a: any, tz: string): Promise<any> {
@@ -485,6 +528,9 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 					return { ok: true, category: c.name, category_total: c.amount, ...capInfo(c), ...(c.wk ? { this_week: week(S, tz) } : {}), ...(S.wallet.on ? { account: ACC[acc] } : {}), ...moneyNow(S) };
 				});
 			}
+			case "manage_recurring":
+				if (a.action === "list") return { items: REC.list((await getRow())?.state ?? {}, Date.now()) };
+				return await manageRecurring({ ...a, id: undefined });
 			case "create_category":
 				return await mutate(tz, (S) => {
 					const m = getMonth(S, monthKey(tz));
@@ -647,13 +693,15 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 עכשיו: ${local} (אזור זמן ${tz}); ISO: ${now}. הצג למשתמש תמיד שעות מקומיות. בכל כלי שולחים זמנים כשעון מקומי של המשתמש בפורמט YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט (למשל 2026-12-22T18:00:00 = 18:00 אצל המשתמש). אל תמיר ל-UTC. תוצאות הכלים מחזירות start_local/end_local בשעון מקומי.
 כללים:
 - דווח על כישלון של כלי בכנות. לעולם אל תגיד שהצלחת אם הכלי החזיר error.
-- מחיקת אירוע, מחיקת נושא נפרד לצמיתות ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
+- מחיקת אירוע, מחיקת נושא נפרד לצמיתות, מחיקת הוצאה קבועה ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
 - סך הכסף מחולק לבנק, ביט ומזומן ומתעדכן אוטומטית. כל הוצאה יורדת מהבנק, אלא אם המשתמש אמר ששילם בביט (account=bit) או במזומן (account=cash). אל תשאל מאיפה שולם אם הוא לא אמר. משיכת מזומן או העברה בין המקומות = move_money, לא הוצאה. לקביעת יתרה או הסתרה: set_wallet.
 - לקטגוריות יש תקרה חודשית. אם אחרי הוצאה status הוא near או over, ציין זאת במשפט קצר ובלי הטפות.
 - שאלות כמו "כמה נשאר לי השבוע?": קרא ל-get_budget_summary וענה לפי this_week.left_this_week ולפי התקרה של הקטגוריה.
 - תוכנית חיסכון: כשהמשתמש אומר שנכנסה משכורת, קרא ל-set_salary עם received=true ודווח כמה נכנס לכל קופה. אל תרשום משכורת גם עם set_wallet, כי זה יספור אותה פעמיים.
+- הוצאות קבועות (שכירות, מנוי, ביטוח וכל תשלום שחוזר כל חודש) מנוהלות עם manage_recurring, לא עם אירוע ביומן ולא עם add_expense. הן נרשמות לבד ביום שלהן, אז אל תרשום אותן גם עם add_expense. אם חסר סכום או יום בחודש, שאל ואל תנחש. בחר את הקטגוריה הקיימת המתאימה. אם אין מתאימה, הצע ליצור אותה, ורק אחרי הסכמה שלח create_category=true. "לדלג החודש" = skip, "להפסיק בינתיים" = pause, מחיקה רק אחרי אישור מפורש בהודעה נפרדת.
+- recurring_not_charged_yet הוא כסף תפוס של הוצאות קבועות שעוד לא ירדו. בשאלה כמה נשאר החודש ענה לפי left_to_spend_after_savings אם הוא קיים, אחרת לפי left_after_recurring, ואם גם הוא לא קיים לפי left. אם יש כסף תפוס ציין אותו בקצרה.
 - אם חסר פרט חיוני (למשל איזו קטגוריה), שאל שאלה קצרה אחת.
 - בכל קריאה לכלי מלא step: משפט אחד בעברית, עד 12 מילים, בגוף ראשון ובהווה, שמסביר מה אתה בודק ולמה במקרה הזה (למשל "בודק כמה נשאר לך לאוכל לפני שאני ממליץ על ההמבורגר"). בלי שמות של כלים, בלי מספרים שעוד לא בדקת ובלי לומר שמשהו כבר בוצע. בתשובה הסופית אל תחזור על השלבים.
 החלטה אם לקנות משהו ("כדאי לי לקנות...?", "לקנות או לחכות?", "אפשר להזמין אוכל?"), בכל סוג של הוצאה:
@@ -688,7 +736,7 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 	let msgs = messages.filter((m) => m.text || m.files?.length);
 	while (msgs.length && msgs[0].role !== "user") msgs = msgs.slice(1);
 	const contents: any[] = msgs.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: m.role === "user" ? msgParts(m) : [{ text: m.text }] }));
-	let n = 0;
+	let n = 0, charged = false;
 	for (let i = 0; i < 8; i++) {
 		const r = await gemini({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }] });
 		const j = await r.json();
@@ -703,7 +751,13 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 		for (const c of calls) {
 			const name = c.functionCall.name, { step, ...args } = c.functionCall.args ?? {}, id = ++n;
 			emit({ type: "step", id, text: clip(step, 110) || STEP[name] || "עובד על זה" });
-			const res = await runTool(name, args, tz);
+			let now: any[] = [];
+			if (!charged && MONEY.has(name)) {
+				charged = true;
+				try { now = await chargeDue(); } catch (e) { console.error("recurring", e); } // the question still gets an answer
+			}
+			let res = await runTool(name, args, tz);
+			if (now.length && !res?.error) res = { ...res, recurring_registered_now: now };
 			emit({ type: "done", id, ok: !res?.error, result: (() => { try { return stepResult(name, res); } catch { return "בוצע"; } })() });
 			out.push({ functionResponse: { name: c.functionCall.name, response: { result: res } } });
 		}
@@ -739,6 +793,11 @@ Deno.serve(async (req) => {
 			return json(await snapshot());
 		}
 		if (body.action === "home_summary") return json(await homeSummary());
+		if (body.action === "recurring_list") return json(await recurringList());
+		if (body.action === "recurring_save") {
+			const r = await manageRecurring(body.change ?? {});
+			return r.error ? json(r, 400) : json({ ...r, ...(await recurringList()), registered: r.registered_now });
+		}
 		if (body.action === "history_add") return json(await historyAdd(body.items));
 		if (body.action === "history_list") return json(await historyList(body.before, body.limit));
 		if (body.action === "history_delete") return json(await historyDelete(body.before));
@@ -759,7 +818,8 @@ Deno.serve(async (req) => {
 			}
 			if (d.state?.months) {
 				const cur = await getRow();
-				const { error } = await sb.from("app_state").upsert({ user_id: USER, state: d.state, version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
+				// a backup from before the recurring expenses does not delete the list
+				const { error } = await sb.from("app_state").upsert({ user_id: USER, state: REC.keep(cur?.state, d.state), version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
 				if (error) return json({ error: error.message }, 500);
 			}
 			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
@@ -787,7 +847,7 @@ Deno.serve(async (req) => {
 			let st = false;
 			if (d.state && typeof d.state === "object" && d.state.months) {
 				const cur = await getRow();
-				const { error } = await sb.from("app_state").upsert({ user_id: USER, state: norm(d.state), version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
+				const { error } = await sb.from("app_state").upsert({ user_id: USER, state: norm(REC.keep(cur?.state, d.state)), version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
 				if (error) return json({ error: error.message }, 500);
 				st = true;
 			}
@@ -803,6 +863,7 @@ Deno.serve(async (req) => {
 			return json({ events: await fetchEvents(body.from, body.to, tz) });
 		}
 		if (body.action === "state_get") {
+			try { await chargeDue(); } catch (e) { console.error("recurring", e); }
 			const row = await getRow();
 			return json({ state: row?.state ? norm(row.state) : null, version: row?.version ?? 0 });
 		}
@@ -815,7 +876,7 @@ Deno.serve(async (req) => {
 			if ((body.version ?? 0) !== row.version) return json({ conflict: true, version: row.version, state: row.state });
 			if (body.importing || bigLoss(row.state, body.state)) await backup(body.importing ? "before_import" : "before_reset", tz);
 			const { data, error } = await sb.from("app_state")
-				.update({ state: body.state, version: row.version + 1, updated_at: new Date().toISOString() })
+				.update({ state: REC.keep(row.state, body.state), version: row.version + 1, updated_at: new Date().toISOString() })
 				.eq("user_id", USER).eq("version", row.version).select("version");
 			if (error) return json({ error: error.message }, 500);
 			if (!data?.length) { const cur = await getRow(); return json({ conflict: true, version: cur?.version ?? 0, state: cur?.state }); }
