@@ -558,6 +558,10 @@ html[data-th=dark] #profScr textarea,html[data-th=dark] #profScr input[type=text
 #memList .mi{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid rgba(var(--pr,124,92,240),.18)}
 #memList .mi span{flex:1;line-height:1.45}#memList .mi button{flex:none;padding:6px 10px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.3);font-size:14px}
 #memList .mi button.arm{background:#b3261e;color:#fff;border:0}
+body.prof-open #toast{z-index:45}
+.rec{width:100%;display:flex;align-items:center;gap:12px;padding:10px 0;text-align:start;border-bottom:1px solid rgba(var(--pr,124,92,240),.18)}
+.rec i{flex:none;width:30px;font-style:normal;font-size:22px;text-align:center}.rec span{flex:1;min-width:0}.rec b{display:block;overflow-wrap:anywhere}.rec small{display:block;font-size:13px;color:var(--mu);line-height:1.4}.rec em{flex:none;font-style:normal;font-weight:700}.rec.off i,.rec.off b,.rec.off em{opacity:.5}
+:where(#recDlg) select{width:100%;padding:11px 12px;border:1px solid #d9d3f5;border-radius:14px;font:inherit;background:#f6f4ff;color:var(--ink);min-height:46px}
 #introC{position:fixed;inset:0;width:100%;height:100%;z-index:90;touch-action:none}
 html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-index:89}
 </style>
@@ -1310,7 +1314,7 @@ function attachSwipe(doc){var st=null;
 attachSwipe(document);
 
 /* expenses: the original app, restyled and synced */
-var EK='expenses-app-v1',ver=0,chain=Promise.resolve(),pushT=null,expImp=false,frame=$('expFrame');
+var EK='expenses-app-v1',ver=0,chain=Promise.resolve(),pushT=null,pushRaw=null,expImp=false,frame=$('expFrame');
 var FONT='https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap';
 function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
 function themeCss(){var dk=document.documentElement.dataset.th==='dark',a=accent(dk),ds=WCOL[P.bg],q=ds&&ds.c[dk?1:0];
@@ -1336,9 +1340,12 @@ async function push(raw){
     if(r.conflict){ver=r.version||0;if(r.state){store(EK,JSON.stringify(r.state));openFrame()}}else ver=r.version}catch(e){}
 }
 window.addEventListener('storage',function(e){
-  if(e.key!==EK||!e.newValue)return;var raw=e.newValue;clearTimeout(pushT);
-  pushT=setTimeout(function(){chain=chain.then(function(){return push(raw)})},500);
+  if(e.key!==EK||!e.newValue)return;pushRaw=e.newValue;clearTimeout(pushT);
+  pushT=setTimeout(flushExp,500);
 });
+function flushExp(){clearTimeout(pushT);var raw=pushRaw;pushRaw=null;if(raw)chain=chain.then(function(){return push(raw)});return chain}
+/* the server changed the expenses: the expenses screen has to load them again before the next edit */
+function expStale(){dirty.exp=true;if($('v-exp').classList.contains('on'))loadExp()}
 
 /* reduced motion: freeze the orbit */
 
@@ -1370,6 +1377,9 @@ function build(){
   var c=card('הפרופיל שלי');lab(c,'איך הבוט יקרא לך?');
   var n=mk('input');n.type='text';n.maxLength=30;n.placeholder='השם שלך';n.value=P.name;n.autocomplete='off';n.dir='auto';n.oninput=function(){P.name=n.value.trim();saveP();applyName()};c.appendChild(n);
   hint(c,'השם מופיע במסך הבית והבוט יפנה אליך בו.');
+
+  c=card('הוצאות קבועות');hint(c,'תשלומים שנרשמים לבד כל חודש, ביום שלהם.');
+  var rb=mk('div');rb.id='recBox';c.appendChild(rb);btn(c,'＋ הוצאה קבועה',function(){if(rec)recEdit();else{toast('רגע, הרשימה עוד נטענת.');recRun()}});recDraw();recRun();
 
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
   lab(c,'צבע ראשי');var sw=mk('div','sws2');Object.keys(ACC).forEach(function(k){var b=mk('button',P.accent===k?'on':'');b.type='button';b.setAttribute('aria-label',k);b.style.background='linear-gradient(135deg,'+ACC[k][0]+','+ACC[k][1]+')';b.onclick=function(){P.accent=k;[].forEach.call(sw.children,function(x){x.classList.remove('on')});b.classList.add('on');chg()};sw.appendChild(b)});c.appendChild(sw);
@@ -1448,6 +1458,69 @@ function drawMem(items){var box=$('memList');box.textContent='';
     r.appendChild(sp);r.appendChild(b);box.appendChild(r)})}
 $('memClose').onclick=function(){$('memDlg').close()};
 
+/* recurring expenses: the server writes what is due, the phone only asks it to check and shows the list */
+var rec=null,recT=null,recMsg='',RACC=[['bank','בנק'],['bit','ביט'],['cash','מזומן']];
+function recDay(d){var o={day:'numeric',month:'long'};if(d.slice(0,4)!==rec.today.slice(0,4))o.year='numeric';return new Date(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8)).toLocaleDateString('he-IL',o)}
+function recMon(k){return new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('he-IL',{month:'long',year:'numeric'})}
+function recSum(n){return '\u200f'+n.toLocaleString('he-IL',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})+' '+(P.cur||'₪')}
+function recDraw(){var box=$('recBox');if(!box)return;box.textContent='';
+  if(!rec){box.appendChild(mk('div','ph',recMsg||(load('fn_url')&&load('fn_secret')?'טוען…':'צריך קודם לחבר את השרת, בתחתית המסך.')));return}
+  if(!rec.items.length)box.appendChild(mk('div','ph','עדיין אין הוצאות קבועות.'));
+  rec.items.forEach(function(x){var r=mk('button','rec'+(x.active?'':' off')),t=mk('span'),n=mk('b','',x.name);r.type='button';n.dir='auto';n.style.textAlign='right';
+    r.appendChild(mk('i','',x.icon));t.appendChild(n);t.appendChild(mk('small','','כל '+x.day+' בחודש · '+(x.active?'החיוב הבא: '+recDay(x.next_charge):'מושהית')));
+    if(x.active&&x.skipped_months.length)t.appendChild(mk('small','','דילוג: '+x.skipped_months.map(recMon).join(', ')));
+    r.appendChild(t);r.appendChild(mk('em','',recSum(x.amount)));r.onclick=function(){recEdit(x)};box.appendChild(r)})}
+/* shows what was written since the last time this phone looked, also if the chat or another device wrote it */
+function recNew(r){var seen=+load('rec_seen')||0,ids=r.registered.map(function(x){return x.id}),l=r.recent.filter(function(x){return seen?x.at>seen:ids.indexOf(x.id)>=0});
+  store('rec_seen',String(r.recent.reduce(function(a,x){return Math.max(a,x.at)},seen||1)));
+  if(!l.length)return false;
+  var t=(l.length===1?'נרשם: ':'נרשמו: ')+l.slice(0,4).map(function(x){return '\u2068'+x.name+'\u2069, '+recSum(x.amount)}).join(' · ')+(l.length>4?' ועוד '+(l.length-4):'');
+  (function wait(){if(document.hidden||window.INTRO_ON||document.documentElement.classList.contains('pre')||$('lock').classList.contains('on')){setTimeout(wait,700);return}toast(t)})();return true}
+function recSet(r){if(!r.items||!r.recent)throw new Error('השרת עוד לא תומך בהוצאות קבועות');rec=r;recMsg='';recDraw();return recNew(r)}
+function recRun(){clearTimeout(recT);if(!load('fn_url')||!load('fn_secret')||document.hidden)return;
+  if(document.body.classList.contains('sheet-open')){recT=setTimeout(recRun,3000);return} /* in the middle of an edit in the expenses screen */
+  flushExp();chain=chain.then(async function(){try{var r=await api({action:'recurring_list'});recSet(r);if(r.registered.length){expStale();homeSum.refresh()}}catch(e){recMsg='לא הצלחתי לטעון: '+e.message;recDraw()}})}
+async function recSave(ch,msg){await flushExp();var r=await api({action:'recurring_save',change:ch}),shown=recSet(r);expStale();homeSum.refresh();if(!shown)toast(msg)}
+function recEdit(x){var d=dlg('recDlg'),row=mk('div','row'),err=mk('div'),acc=x?x.account:'bank',cur=rec.today.slice(0,7),NEW='\u0000new';
+  function fld(label,e){var l=mk('label','',label);e.id=e.id||'rec'+d.children.length;l.htmlFor=e.id;d.appendChild(l);d.appendChild(e);return e}
+  function inp(label,val,ph,mode,max){var e=mk('input');e.value=val;e.placeholder=ph||'';e.autocomplete='off';if(mode)e.inputMode=mode;else e.dir='auto';if(max)e.maxLength=max;return fld(label,e)}
+  function act(t,ch,msg,cls){var b=btn(d,t,async function(){b.disabled=true;try{await recSave(Object.assign({id:x.id},ch),msg);d.close()}catch(e){err.textContent=e.message}b.disabled=false},cls);return b}
+  d.appendChild(mk('h2','',x?'עריכת הוצאה קבועה':'הוצאה קבועה חדשה'));
+  var nm=inp('שם',x?x.name:'','למשל: שכירות','',40),am=inp('סכום ב-'+(P.cur||'₪'),x?x.amount:'','0','decimal'),dy=mk('select'),i,o;
+  if(!x){o=mk('option','','בחירת יום');o.value='';dy.appendChild(o)}
+  for(i=1;i<32;i++){o=mk('option','',i);o.value=i;dy.appendChild(o)}dy.value=x?x.day:'';fld('יום בחודש',dy);
+  var dh=mk('div','ph');d.appendChild(dh);
+  var ct=mk('select');if(!x){o=mk('option','','בחירת קטגוריה');o.value='';ct.appendChild(o)}
+  var cs=rec.categories.slice();if(x&&!cs.some(function(c){return c.name===x.category}))cs.unshift({name:x.category,icon:''});
+  cs.forEach(function(c){var o=mk('option','',(c.icon+' '+c.name).trim());o.value=c.name;ct.appendChild(o)});
+  o=mk('option','','＋ קטגוריה חדשה');o.value=NEW;ct.appendChild(o);ct.value=x?x.category:'';fld('קטגוריה',ct);
+  var cn=mk('input');cn.placeholder='שם הקטגוריה החדשה';cn.maxLength=30;cn.hidden=true;cn.style.marginTop='8px';cn.setAttribute('aria-label','שם הקטגוריה החדשה');d.appendChild(cn);ct.onchange=function(){cn.hidden=ct.value!==NEW;if(!cn.hidden)cn.focus()};
+  d.appendChild(mk('label','','מאיפה יורד'));var ps=mk('div','ps');RACC.forEach(function(a){var b=mk('button',a[0]===acc?'on':'',a[1]);b.type='button';b.onclick=function(){acc=a[0];[].forEach.call(ps.children,function(z){z.classList.remove('on')});b.classList.add('on')};ps.appendChild(b)});d.appendChild(ps);
+  var ic=inp("אימוג'י",x?x.icon:'🔁','','',16),st=null,touched=false;
+  ic.dir='rtl';
+  if(!x||x.start>cur){st=mk('select');for(i=0;i<13;i++){var k=new Date(Date.UTC(+cur.slice(0,4),+cur.slice(5)-1+i,1)).toISOString().slice(0,7);o=mk('option','',recMon(k));o.value=k;st.appendChild(o)}
+    if(x&&!st.querySelector('[value="'+x.start+'"]')){o=mk('option','',recMon(x.start));o.value=x.start;st.appendChild(o)}
+    st.value=x?x.start:cur;fld('חודש התחלה',st);var sh=mk('div','ph');d.appendChild(sh)}
+  function hints(){var v=+dy.value,last=new Date(Date.UTC(+cur.slice(0,4),+cur.slice(5),0)).getUTCDate(),past=v&&Math.min(v,last)<+rec.today.slice(8);
+    dh.textContent=v>28?'בחודש קצר יותר החיוב יירשם ביום האחרון שלו.':'';
+    if(st){if(!x&&!touched)st.value=st.options[past?1:0].value;sh.textContent=st.value===cur&&past?'היום הזה כבר עבר, ולכן ההוצאה של החודש תירשם מיד.':''}}
+  dy.onchange=hints;if(st)st.onchange=function(){touched=true;hints()};hints();
+  if(x){d.appendChild(mk('div','ph','סכום חדש יחול רק על חודשים שעוד לא נרשמו.'));
+    if(x.active){act('⏭ דלג על '+recMon(x.next_charge.slice(0,7)),{action:'skip',month:x.next_charge.slice(0,7)},'נקבע דילוג');act('⏸ השהה',{action:'pause'},'ההוצאה הושהתה')}
+    else act('▶️ הפעל מחדש',{action:'resume'},'ההוצאה פעילה');
+    x.skipped_months.forEach(function(k){act('↩️ בטל דילוג על '+recMon(k),{action:'unskip',month:k},'הדילוג בוטל')});
+    var del=btn(d,'🗑 מחק',function(){},'danger');arm(del,'לחץ שוב למחיקה סופית',async function(){del.disabled=true;try{await recSave({id:x.id,action:'delete',confirmed:true},'ההוצאה הקבועה נמחקה');d.close()}catch(e){err.textContent=e.message}del.disabled=false})}
+  err.setAttribute('role','alert');err.className='err';err.style.minHeight='20px';d.appendChild(err);
+  var no=mk('button','','ביטול'),ok=mk('button','primary','שמור');no.type=ok.type='button';no.onclick=function(){d.close()};
+  ok.onclick=async function(){var isNew=ct.value===NEW,ch={action:x?'update':'create'},v={name:nm.value.trim(),amount:parseFloat(am.value.replace(/,(?=\d{3}(\D|$))/g,'').replace(',','.')),day:+dy.value,category:isNew?cn.value.trim():ct.value,icon:ic.value.trim(),account:acc,start:st?st.value:''};
+    var bad=!v.name?'צריך שם':!(v.amount>0)?'צריך סכום גדול מאפס':!v.day?'צריך לבחור יום בחודש':!v.category?'צריך קטגוריה':'';err.textContent=bad;if(bad)return;
+    if(x){ch.id=x.id;if(v.name!==x.name)ch.new_name=v.name;['amount','day','category','icon','account','start'].forEach(function(k){if(v[k]!==x[k]&&v[k]!=='')ch[k]=v[k]})}else Object.assign(ch,v);
+    if(isNew)ch.create_category=true;
+    ok.disabled=true;try{await recSave(ch,'נשמר');d.close()}catch(e){err.textContent=e.message}ok.disabled=false};
+  row.appendChild(no);row.appendChild(ok);d.appendChild(row);d.showModal();if(x)nm.blur()}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)recRun()});
+window.addEventListener('online',recRun);window.addEventListener('pageshow',function(e){if(e.persisted)recRun()});recRun();
+
 /* automatic backups on the server */
 var PK=['name','tone','len','custom','week','h24','cur','accent','theme','tsize','speed','star','bg','nm','voice','elId','rate','auto','intro','motion','sound','digest'];
 var BR={daily:'יומי',manual:'ידני',before_import:'לפני ייבוא',before_reset:'לפני איפוס או מחיקה',before_restore:'לפני שחזור'},bkBusy=false;
@@ -1478,7 +1551,7 @@ async function offer(){if(!load('bk_hold')||!load('fn_url')||!load('fn_secret'))
   (function wait(){if(!load('bk_hold'))return;if(window.INTRO_ON||document.documentElement.classList.contains('pre')||$('lock').classList.contains('on')||document.querySelector('dialog[open]')){setTimeout(wait,1500);return}
     ask('לשחזר את ההגדרות?','נמצא גיבוי של ההגדרות מ-'+bkWhen(r.created_at)+': שם, מראה, קול והעדפות. את קוד הנעילה צריך להגדיר מחדש.','שחזר הגדרות',async function(){applyProf(r.settings);store('bk_hold','');dirty.exp=true;if($('profScr').classList.contains('on'))build();toast('ההגדרות שוחזרו')},function(){store('bk_hold','')}).textContent='לא תודה'})()}
 async function connected(){hOff=false;var n=archive.length,ok=await syncHist(true);if(ok&&!n&&archive.length)toast('היסטוריית השיחות חזרה');
-  try{await offer()}catch(e){toast('החיבור נשמר, אבל השרת לא ענה: '+e.message)}daily()}
+  try{await offer()}catch(e){toast('החיבור נשמר, אבל השרת לא ענה: '+e.message)}daily();recRun()}
 setTimeout(function(){syncHist(true);offer().catch(function(){});daily()},2500);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)daily()});
 

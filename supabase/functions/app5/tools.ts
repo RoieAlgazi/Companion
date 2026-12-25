@@ -16,6 +16,12 @@ export const DECL = [
 	fd("get_budget_summary", "סיכום תקציב: קטגוריות, נושאים נפרדים וסך הכסף. month בפורמט YYYY-MM (ברירת מחדל החודש הנוכחי).", { month: S_("STRING") }),
 	fd("check_purchase", "בודק אם כדאי לבצע קנייה לפני שקונים. מחשב תקרה, קצב לפי היום בחודש, תקציב שבועי, סך ההוצאות החודש, חיסכון וכסף פנוי, ומחזיר verdict ו-reasons. לא רושם שום הוצאה. חובה לקרוא לו לפני כל המלצה אם לקנות.", { category: S_("STRING", "הקטגוריה הקיימת הכי מתאימה, למשל אוכל להמבורגר"), price: S_("NUMBER", "המחיר בשקלים. רק מחיר שהמשתמש אמר, לא ניחוש. אם לא ידוע לא שולחים"), alternative_price: S_("NUMBER", "כמה תעלה החלופה, אם יש כזאת והיא לא בחינם") }, ["category"]),
 	fd("add_expense", "עדכון סכום בקטגוריית תקציב. סכום חיובי מוסיף הוצאה, סכום שלילי מוריד/מחזיר סכום (למשל -30 מוריד 30 ש\"ח מהקטגוריה).", { category: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING"), month: S_("STRING") }, ["category", "amount"]),
+	fd("manage_recurring", "הוצאות קבועות: תשלומים שנרשמים לבד כל חודש. list מציג את כולן עם החיוב הבא, create מוסיף (חובה name, amount, day, category), update משנה (סכום חדש חל רק על חודשים שעוד לא נרשמו), pause משהה, resume מחזיר, skip מדלג על חודש אחד, unskip מבטל דילוג, delete מוחק (דורש confirmed=true אחרי אישור מפורש).", {
+		action: S_("STRING", "list, create, update, pause, resume, skip, unskip או delete"), name: S_("STRING", "שם ההוצאה, למשל שכירות"), new_name: S_("STRING", "רק בשינוי שם"),
+		amount: S_("NUMBER", "רק סכום שהמשתמש אמר, לא ניחוש"), day: S_("NUMBER", "היום בחודש, 1 עד 31. רק יום שהמשתמש אמר"), category: S_("STRING", "שם מדויק של קטגוריה קיימת"),
+		create_category: S_("BOOLEAN", "true רק אחרי שהמשתמש הסכים ליצור קטגוריה חדשה"), icon: S_("STRING", "אימוג'י אחד מתאים"), account: S_("STRING", ACC_DESC),
+		start: S_("STRING", "YYYY-MM, החודש הראשון. שולחים רק אם המשתמש אמר"), month: S_("STRING", "YYYY-MM, רק ל-skip ול-unskip. ברירת מחדל: החיוב הבא"), confirmed: S_("BOOLEAN"),
+	}, ["action"]),
 	fd("create_category", "יצירת קטגוריית תקציב חדשה.", { name: S_("STRING"), icon: S_("STRING", "אימוג'י") }, ["name"]),
 	fd("log_separate", "רישום רווח (חיובי) או הפסד (שלילי) בנושא נפרד מהתקציב, כמו פוקר. הנושא לא נספר כהוצאה בתקציב.", { name: S_("STRING"), amount: S_("NUMBER"), account: S_("STRING", ACC_DESC), note: S_("STRING") }, ["name", "amount"]),
 	fd("manage_separate", "ניהול נושאים נפרדים מהתקציב: create (חדש), show (להחזיר למסך), hide (להסתיר, הנתונים נשמרים), delete (מחיקה לצמיתות, דורש confirmed=true).", { action: S_("STRING"), name: S_("STRING"), icon: S_("STRING"), confirmed: S_("BOOLEAN") }, ["action", "name"]),
@@ -36,7 +42,7 @@ for (const d of DECL as any[]) {
 export const STEP: Record<string, string> = {
 	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
 	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
-	create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
+	manage_recurring: "מסתכל על ההוצאות הקבועות", create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
 	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", save_memory: "שומר לזיכרון",
 };
 // what the tool really returned, written by code and not by the model
@@ -53,6 +59,7 @@ export function stepResult(name: string, r: any): string {
 			return `${c.name}: ${c.spent}${typeof c.cap === "number" ? ` מתוך ${c.cap}` : ""} ₪ · ${d === 0 ? "היום האחרון בחודש" : d === 1 ? "נשאר יום אחד בחודש" : `נשארו ${d} ימים בחודש`}`;
 		}
 		case "add_expense": return `${r.category}: ${r.category_total}${r.cap ? ` מתוך ${r.cap}` : ""} ₪`;
+		case "manage_recurring": return r.items ? (r.items.length === 1 ? "הוצאה קבועה אחת" : `${r.items.length} הוצאות קבועות`) : r.deleted ? "נמחק: " + clip(r.deleted, 40) : `${clip(r.item.name, 40)}: ${r.item.amount} ₪`;
 		case "log_separate": return `${r.name}: ${r.balance} ₪`;
 	}
 	return "בוצע";
