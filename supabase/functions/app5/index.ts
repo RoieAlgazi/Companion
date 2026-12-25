@@ -365,6 +365,47 @@ function freeSlots(events: any[], a: any, tz: string, nowMs: number) {
 	return out;
 }
 
+// ---------- home screen summary: reads only, never creates a month and never saves ----------
+const HOME_TZ = "Asia/Jerusalem";
+// the app has no all-day flag: such an event starts at midnight and has no end, or lasts to the end of the day
+function allDay(e: any) {
+	const s = localParts(Date.parse(e.start_at), HOME_TZ);
+	if (s.hhmm !== "00:00") return false;
+	if (!e.end_at || e.end_at === e.start_at) return true;
+	const x = localParts(Date.parse(e.end_at), HOME_TZ);
+	return x.date > s.date || x.hhmm === "23:59";
+}
+function homeMoney(S: any, today: string) {
+	const key = today.slice(0, 7), m = S.months[key];
+	const spent = r2((m?.cats ?? []).reduce((a: number, c: any) => a + (+c.amount || 0), 0));
+	if (!(m?.salary > 0)) return { kind: "spent", amount: Math.max(0, Math.round(spent)) };
+	const left = r2(m.salary - (planOn(S, key) ? saveFor(S, m.salary) : 0) - spent);
+	if (left < 0) return { kind: "over", amount: Math.ceil(-left) };
+	const dim = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 0)).getUTCDate();
+	return { kind: "left", amount: Math.floor(left / (dim - +today.slice(8) + 1)) };
+}
+async function homeSummary() {
+	const now = Date.now(), today = localParts(now, HOME_TZ).date, tomorrow = addDays(today, 1);
+	const iso = (date: string) => new Date(zoned(date, "00:00", HOME_TZ)).toISOString();
+	const [evs, row] = await Promise.all([
+		fetchEvents(iso(addDays(today, -31)), iso(addDays(today, 2)), HOME_TZ), // from a month back, for an all-day event of several days that is still on
+		sb.from("app_state").select("state").eq("user_id", USER).maybeSingle(),
+	]);
+	if (row.error) throw new Error(row.error.message); // a failed read must not look like "nothing was spent"
+	// everything that is still ahead, so the phone can move to the next event by itself, also without internet
+	const events: any[] = [];
+	for (const e of evs) {
+		const start = Date.parse(e.start_at), date = localParts(start, HOME_TZ).date, title = clip(e.title, 120);
+		if (allDay(e)) {
+			const last = e.end_at ? localParts(Math.max(start, Date.parse(e.end_at) - 1), HOME_TZ).date : date;
+			for (const d of [today, tomorrow]) if (date <= d && d <= last) events.push({ title, date: d, start_at: e.start_at, all_day: true });
+		} else if (start > now && date <= tomorrow) events.push({ title, date, start_at: e.start_at, all_day: false });
+	}
+	// in each day the events with an hour come first
+	events.sort((a, b) => a.date.localeCompare(b.date) || +a.all_day - +b.all_day || Date.parse(a.start_at) - Date.parse(b.start_at));
+	return { day: today, events: events.slice(0, 60), money: homeMoney(norm(row.data?.state ?? {}), today) };
+}
+
 // ---------- tools ----------
 async function runTool(name: string, a: any, tz: string): Promise<any> {
 	try {
@@ -693,6 +734,7 @@ Deno.serve(async (req) => {
 		if (body.action === "export_all") {
 			return json(await snapshot());
 		}
+		if (body.action === "home_summary") return json(await homeSummary());
 		if (body.action === "history_add") return json(await historyAdd(body.items));
 		if (body.action === "history_list") return json(await historyList(body.before, body.limit));
 		if (body.action === "history_delete") return json(await historyDelete(body.before));
