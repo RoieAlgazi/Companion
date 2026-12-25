@@ -57,4 +57,3 @@ export function stepResult(name: string, r: any): string {
 	}
 	return "בוצע";
 }
-
