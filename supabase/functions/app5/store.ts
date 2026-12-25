@@ -46,7 +46,7 @@ export async function historyDelete(before: unknown) {
 
 // ---------- backups ----------
 // only these settings are kept: never the lock code, the function address or a password
-const SETTINGS = ["name", "tone", "len", "custom", "week", "h24", "cur", "accent", "theme", "tsize", "speed", "star", "bg", "nm", "voice", "elId", "rate", "auto", "intro", "motion", "sound"];
+const SETTINGS = ["name", "tone", "len", "custom", "week", "h24", "cur", "accent", "theme", "tsize", "speed", "star", "bg", "nm", "voice", "elId", "rate", "auto", "intro", "motion", "sound", "digest"];
 // deno-lint-ignore no-explicit-any
 function pickSettings(p: any) {
 	if (!p || typeof p !== "object") return null;
