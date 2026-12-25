@@ -859,19 +859,49 @@ $('userBtn').onclick=function(){if(window.openProfile)openProfile()};
 $('histClose').onclick=function(){$('histDlg').close()};
 var histArm=false;
 $('histDel').onclick=function(){var b=$('histDel');if(!histArm){histArm=true;b.textContent='לחץ שוב למחיקה סופית';b.classList.add('arm');return}
-  archive=[];store('chat_archive','[]');histArm=false;b.textContent='מחק היסטוריה';b.classList.remove('arm');showHist()};
+  histArm=false;b.textContent='מחק היסטוריה';b.classList.remove('arm');wipeHist();showHist()};
 function showHist(){var box=$('histList');box.textContent='';
   if(!archive.length){box.appendChild(el('p','hEmpty','אין היסטוריה עדיין.'));return}
   var last='';
   archive.slice().reverse().forEach(function(m){var d=new Date(m.t),day=d.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
     if(day!==last){last=day;box.appendChild(el('div','hDay',day))}
     var r=el('div','hMsg '+(m.role==='user'?'me':'ai'));var tm=el('span','hT',d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}));
-    var tx=el('span','hX',m.text);tx.dir='auto';r.appendChild(tm);r.appendChild(tx);hold(r,{role:m.role,text:m.text},true);box.appendChild(r)})}
+    var tx=el('span','hX',m.text);tx.dir='auto';r.appendChild(tm);r.appendChild(tx);hold(r,{role:m.role,text:m.text},true);box.appendChild(r)});
+  if(hMore){var ob=el('button','pb','טען הודעות ישנות יותר');ob.type='button';ob.onclick=function(){ob.disabled=true;olderHist().catch(function(e){ob.disabled=false;toast('שגיאה: '+e.message)})};box.appendChild(ob)}}
 
 /* chat */
 var history=[];try{localStorage.removeItem('chat_history')}catch(e){}
 var archive=[];try{archive=JSON.parse(load('chat_archive')||'[]')}catch(e){archive=[]}
-function arch(role,text){archive.push({t:new Date().toISOString(),role:role,text:text});store('chat_archive',JSON.stringify(archive.slice(-600)))}
+function arch(role,text){archive.push({t:new Date().toISOString(),role:role,text:text});saveArch();clearTimeout(hTmr);hTmr=setTimeout(function(){syncHist()},1500)}
+/* history on the server. The phone keeps the last 600; s=1 means the server has the message, anything else waits here for internet */
+var hChain=Promise.resolve(),hTmr=null,hOff=false,hMore=false,hOld='';
+function saveArch(){var n=archive.length;store('chat_archive',JSON.stringify(archive.filter(function(m,i){return i>=n-600||(!m.s&&i>=n-2000)})))}
+/* the same message always gets the same id, so sending it twice never makes a duplicate */
+function mid(m){if(m.id)return m.id;var x=m.role+'|'+m.text,a=0xdeadbeef,b=0x41c6ce57;for(var i=0;i<x.length;i++){var c=x.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);
+  return Date.parse(m.t).toString(36)+'-'+(b>>>0).toString(36)+(a>>>0).toString(36)}
+function mergeHist(items,wiped){var w=Math.max(Date.parse(load('chat_wipe'))||0,Date.parse(wiped)||0),n=archive.length,have={},add=0;
+  archive=archive.filter(function(m){return !(Date.parse(m.t)<=w)});var cut=n-archive.length;archive.forEach(function(m){have[mid(m)]=1});
+  items.forEach(function(m){if(have[m.id]||Date.parse(m.t)<=w)return;have[m.id]=1;add++;archive.push({id:m.id,t:m.t,role:m.role,text:m.text,s:1})});
+  if(add)archive.sort(function(a,b){return Date.parse(a.t)-Date.parse(b.t)});
+  if(add||cut)saveArch();return add+cut}
+function redrawHist(){if(!$('histDlg').open)return;var b=$('histList'),y=b.scrollTop,d=$('histDlg').scrollTop;showHist();b.scrollTop=y;$('histDlg').scrollTop=d}
+function syncHist(pull){hChain=hChain.then(function(){return doSync(pull)}).catch(function(){return false});return hChain}
+async function doSync(pull){
+  if(hOff||!load('fn_url')||!load('fn_secret'))return false;
+  var w=load('chat_wipe'),r;
+  if(w){r=await api({action:'history_delete',before:w});if(!r.deleted){hOff=true;return false}if(load('chat_wipe')===w)store('chat_wipe','')}
+  for(;;){var b=archive.filter(function(m){return !m.s}).slice(0,200);if(!b.length)break;
+    r=await api({action:'history_add',items:b.map(function(m){return{id:mid(m),t:m.t,role:m.role,text:m.text}})});if(!r.saved){hOff=true;return false}
+    b.forEach(function(m){m.s=1});if(!mergeHist([],r.wiped_at))saveArch()}
+  if(pull){r=await api({action:'history_list',limit:600});if(!r.items){hOff=true;return false}
+    hMore=r.items.length>=600;hOld=r.items.length?r.items[r.items.length-1].t:'';if(mergeHist(r.items,r.wiped_at)||hMore)redrawHist()}
+  return true}
+async function olderHist(){var r=await api({action:'history_list',before:hOld,limit:300}),l=r.items||[];
+  hMore=l.length>=300;if(l.length)hOld=l[l.length-1].t;mergeHist(l,r.wiped_at);redrawHist()}
+function wipeHist(){var t=archive.reduce(function(a,m){return Math.max(a,Date.parse(m.t)||0)},Date.now());archive=[];hMore=false;store('chat_archive','[]');store('chat_wipe',new Date(t).toISOString());return syncHist()}
+window.addEventListener('online',function(){syncHist()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden)syncHist()});
 var log=$('log'),input=$('input'),form=$('form'),busy=false;
 function saveH(){}
 function addMsg(c,t){var d=el('div','msg '+c+(c==='ai'?' glass':''),t);d.dir='auto';log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
@@ -1237,7 +1267,7 @@ function attachSwipe(doc){var st=null;
 attachSwipe(document);
 
 /* expenses: the original app, restyled and synced */
-var EK='expenses-app-v1',ver=0,chain=Promise.resolve(),pushT=null,frame=$('expFrame');
+var EK='expenses-app-v1',ver=0,chain=Promise.resolve(),pushT=null,expImp=false,frame=$('expFrame');
 var FONT='https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap';
 function hexA(h,a){var n=parseInt(h.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')'}
 function themeCss(){var dk=document.documentElement.dataset.th==='dark',a=accent(dk),ds=WCOL[P.bg],q=ds&&ds.c[dk?1:0];
@@ -1247,6 +1277,7 @@ function themeCss(){var dk=document.documentElement.dataset.th==='dark',a=accent
 function restyleFrame(){try{var d=frame.contentDocument,st=d.getElementById('vth');if(st)st.textContent=themeCss()}catch(e){}}
 
 frame.onload=function(){try{attachSwipe(frame.contentDocument)}catch(e){}
+  try{var fi=frame.contentDocument.getElementById('file');if(fi)fi.addEventListener('change',function(){expImp=true})}catch(e){} /* the server backs up before an import */
   try{var d=frame.contentDocument,ov=d.getElementById('ov');if(ov){var sync=function(){document.body.classList.toggle('sheet-open',ov.classList.contains('on'))};new MutationObserver(sync).observe(ov,{attributes:true,attributeFilter:['class']});sync()}}catch(e){}
   try{var d=frame.contentDocument,s=d.createElement('style');s.id='vth';s.textContent=themeCss();d.head.appendChild(s);var l=d.createElement('link');l.rel='stylesheet';l.href=FONT;d.head.appendChild(l)}catch(e){}frame.style.visibility='visible'};
 function openFrame(){frame.style.visibility='hidden';frame.removeAttribute('srcdoc');frame.src='expenses.html?t='+Date.now()}
@@ -1258,7 +1289,7 @@ async function loadExp(){
   }catch(e){frame.style.visibility='visible';frame.srcdoc='<p dir="rtl" style="font:16px sans-serif;padding:24px;color:#b3261e">שגיאה בטעינת ההוצאות: '+String(e.message).replace(/[<>&]/g,'')+'</p>'}
 }
 async function push(raw){
-  try{var r=await api({action:'state_set',state:JSON.parse(raw),version:ver});
+  try{var r=await api({action:'state_set',state:JSON.parse(raw),version:ver,importing:expImp});expImp=false;
     if(r.conflict){ver=r.version||0;if(r.state){store(EK,JSON.stringify(r.state));openFrame()}}else ver=r.version}catch(e){}
 }
 window.addEventListener('storage',function(e){
@@ -1339,19 +1370,22 @@ tog(c,'sound','סאונד באנימציה');
   lab(c,'סמל מטבע בהוצאות');seg(c,'cur',[['₪','₪'],['$','$'],['€','€'],['£','£']],function(){dirty.exp=true;if($('v-exp').classList.contains('on'))loadExp()});
 
   c=card('פרטיות ונתונים');
+  var bl=mk('div','ph');bl.id='bkLast';c.appendChild(bl);bkShow();bkLoad().catch(function(){});
+  btn(c,'☁️ גבה עכשיו',bkNow);
+  btn(c,'↩️ שחזור מגיבוי',bkOpen);
   btn(c,'🧠 מה הבוט זוכר עליי',openMem);
   btn(c,'⬇️ ייצוא גיבוי (אירועים, הוצאות, זיכרונות)',doExport);
   btn(c,'⬆️ ייבוא גיבוי',function(){$('impFile').value='';$('impFile').click()});
   var lk=btn(c,P.pin?'🔒 קוד נעילה פעיל (לחץ להסרה)':'🔒 הגדר קוד נעילה',function(){if(P.pin){P.pin='';saveP();build();toast('קוד הנעילה הוסר')}else{$('pin1').value='';$('pin2').value='';$('pinErr').textContent='';$('pinDlg').showModal()}});
   hint(c,'הנעילה נועלת את המסך במכשיר הזה בלבד. היא לא מחליפה את סיסמת השרת.');
-  var hb=btn(c,'🗑 מחק היסטוריית שיחות',function(){},'danger');arm(hb,'לחץ שוב למחיקה סופית',function(){archive=[];store('chat_archive','[]');history=[];render();toast('ההיסטוריה נמחקה')});
+  var hb=btn(c,'🗑 מחק היסטוריית שיחות',function(){},'danger');arm(hb,'לחץ שוב למחיקה סופית',async function(){history=[];render();toast(await wipeHist()?'ההיסטוריה נמחקה':'ההיסטוריה נמחקה מהטלפון. היא תימחק מהשרת כשיהיה חיבור.')});
 
   c=card('צ׳אט וחיבור לשרת');
   btn(c,'🕘 היסטוריית שיחות',function(){showHist();$('histDlg').showModal()});
   btn(c,'🧹 נקה שיחה',function(){history=[];render();toast('השיחה נוקתה')});
   function fld(id,label,type,val,ph){var l=mk('label','pl',label);l.htmlFor=id;c.appendChild(l);var f=mk('input','ltr');f.id=id;f.type=type;f.value=val;f.autocomplete='off';if(ph)f.placeholder=ph;c.appendChild(f);return f}
   var fu=fld('url','כתובת הפונקציה','text',load('fn_url'),'https://xxxx.supabase.co/functions/v1/app'),fs=fld('secret','סיסמת האפליקציה (APP_SECRET)','password',load('fn_secret'));
-  btn(c,'שמור חיבור',function(){store('fn_url',fu.value.trim());store('fn_secret',fs.value.trim());dirty={cal:true,exp:true};toast('החיבור נשמר')},'main');
+  btn(c,'שמור חיבור',function(){store('fn_url',fu.value.trim());store('fn_secret',fs.value.trim());dirty={cal:true,exp:true};toast('החיבור נשמר');connected()},'main');
 }
 window.openProfile=function(){build();document.body.classList.add('prof-open');$('profScr').classList.add('on')};
 window.closeProfile=function(){cancelAnimationFrame(pvRaf);$('profScr').classList.remove('on');document.body.classList.remove('prof-open')};
@@ -1370,6 +1404,40 @@ function drawMem(items){var box=$('memList');box.textContent='';
     r.appendChild(sp);r.appendChild(b);box.appendChild(r)})}
 $('memClose').onclick=function(){$('memDlg').close()};
 
+/* automatic backups on the server */
+var PK=['name','tone','len','custom','week','h24','cur','accent','theme','tsize','speed','star','bg','nm','voice','elId','rate','auto','intro','motion','sound'];
+var BR={daily:'יומי',manual:'ידני',before_import:'לפני ייבוא',before_reset:'לפני איפוס או מחיקה',before_restore:'לפני שחזור'},bkBusy=false;
+/* a phone with no connection yet is a fresh install: its settings are not backed up until the restore offer is answered */
+if(!load('fn_url')||!load('fn_secret'))store('bk_hold','1');
+function bkSet(){if(load('bk_hold'))return undefined;var o={};PK.forEach(function(k){if(P[k]!==undefined)o[k]=P[k]});return o}
+function applyProf(pr){PK.forEach(function(k){if(pr[k]!==undefined)P[k]=pr[k]});saveP();applyTheme();applyName();if(window.sceneSet)sceneSet()}
+function bkWhen(t){var d=new Date(t);return d.toLocaleDateString('he-IL',{day:'numeric',month:'long',year:'numeric'})+', '+hm(t)}
+function bkShow(){var e=$('bkLast'),t=load('bk_last');if(e)e.textContent=t?'גיבוי אחרון: '+bkWhen(t):'עדיין אין גיבוי בשרת.'}
+async function bkLoad(){var r=await api({action:'backup_list'}),l=r.backups||[];store('bk_last',l.length?l[0].created_at:'');bkShow();return l}
+async function bkNow(b){b.disabled=true;try{var r=await api({action:'backup_now',settings:bkSet()});if(!r.backup)throw new Error('השרת לא תומך בגיבוי');store('bk_last',r.backup.created_at);bkShow();toast('הגיבוי נשמר')}catch(e){toast('הגיבוי נכשל: '+e.message)}b.disabled=false}
+async function daily(){var d=ymd(new Date());if(bkBusy||!load('fn_url')||!load('fn_secret')||load('bk_day')===d)return;bkBusy=true;
+  try{var r=await api({action:'backup_now',reason:'daily',settings:bkSet()});if(r.backup!==undefined){store('bk_day',d);if(r.backup){store('bk_last',r.backup.created_at);bkShow()}}}catch(e){}bkBusy=false}
+function ask(title,text,yes,fn,no){var d=dlg('bkAsk'),row=mk('div','row'),p=mk('p','',text),n=mk('button','','ביטול'),y=mk('button','primary',yes);p.style.lineHeight='1.5';n.type=y.type='button';
+  n.onclick=function(){d.close();if(no)no()};y.onclick=async function(){y.disabled=n.disabled=true;try{await fn()}catch(e){toast('שגיאה: '+e.message)}d.close()};
+  d.appendChild(mk('h2','',title));d.appendChild(p);row.appendChild(n);row.appendChild(y);d.appendChild(row);d.showModal();return n}
+async function bkOpen(){var d=dlg('bkDlg'),box=mk('div','','טוען…'),row=mk('div','row'),x=mk('button','primary','סגור');box.style.cssText='max-height:55vh;overflow:auto';x.type='button';x.onclick=function(){d.close()};
+  d.appendChild(mk('h2','','שחזור מגיבוי'));d.appendChild(box);row.appendChild(x);d.appendChild(row);d.showModal();
+  try{var l=await bkLoad();box.textContent='';if(!l.length)box.textContent='עדיין אין גיבויים.';
+    l.forEach(function(b){var i=b.info||{},e=btn(box,bkWhen(b.created_at)+' · '+(BR[b.reason]||''),function(){d.close();bkRestore(b)});e.appendChild(mk('div','ph',(i.events||0)+' אירועים, '+(i.expenses||0)+' תנועות בהוצאות, '+(i.memories||0)+' זיכרונות'))})
+  }catch(e){box.textContent='שגיאה: '+e.message}}
+function bkRestore(b){ask('לשחזר את הגיבוי?','הגיבוי מ-'+bkWhen(b.created_at)+'. ההוצאות, הזיכרונות וההגדרות יוחלפו באלה שבגיבוי. אירועים מהגיבוי יחזרו ליומן, ואירועים שנוספו אחריו יישארו. לפני השחזור יישמר גיבוי של המצב הנוכחי.','שחזר',async function(){
+  var r=await api({action:'backup_restore',id:b.id,settings:bkSet()});if(!r.restored)throw new Error('השרת לא תומך בשחזור');
+  if(r.settings){applyProf(r.settings);store('bk_hold','')}dirty={cal:true,exp:true};ensureLoaded(ORDER[curView()]);build();toast('השחזור הושלם')})}
+/* after a reinstall: the history comes back by itself and the settings are offered */
+async function offer(){if(!load('bk_hold')||!load('fn_url')||!load('fn_secret'))return;
+  var r=await api({action:'settings_last'});if(r.settings===undefined)return;if(!r.settings){store('bk_hold','');return}
+  (function wait(){if(!load('bk_hold'))return;if(window.INTRO_ON||document.documentElement.classList.contains('pre')||$('lock').classList.contains('on')||document.querySelector('dialog[open]')){setTimeout(wait,1500);return}
+    ask('לשחזר את ההגדרות?','נמצא גיבוי של ההגדרות מ-'+bkWhen(r.created_at)+': שם, מראה, קול והעדפות. את קוד הנעילה צריך להגדיר מחדש.','שחזר הגדרות',async function(){applyProf(r.settings);store('bk_hold','');dirty.exp=true;if($('profScr').classList.contains('on'))build();toast('ההגדרות שוחזרו')},function(){store('bk_hold','')}).textContent='לא תודה'})()}
+async function connected(){hOff=false;var n=archive.length,ok=await syncHist(true);if(ok&&!n&&archive.length)toast('היסטוריית השיחות חזרה');
+  try{await offer()}catch(e){toast('החיבור נשמר, אבל השרת לא ענה: '+e.message)}daily()}
+setTimeout(function(){syncHist(true);offer().catch(function(){});daily()},2500);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)daily()});
+
 /* backup */
 async function doExport(){
   try{var r=await api({action:'export_all'});
@@ -1386,8 +1454,8 @@ $('impFile').onchange=function(){var f=this.files&&this.files[0];if(!f)return;va
   rd.readAsText(f)};
 $('impNo').onclick=function(){$('impDlg').close();impData=null};
 $('impYes').onclick=async function(){var b=$('impYes');b.disabled=true;
-  try{var r=await api({action:'import_all',data:{events:impData.events,state:impData.state,memories:impData.memories}});
-    if(impData.profile){var pr=impData.profile;['name','tone','len','custom','week','h24','cur','accent','theme','tsize','speed','star','bg','nm','voice','elId','rate','auto','intro','motion','sound'].forEach(function(k){if(pr[k]!==undefined)P[k]=pr[k]});saveP();applyTheme();applyName()}
+  try{var r=await api({action:'import_all',data:{events:impData.events,state:impData.state,memories:impData.memories},settings:bkSet()});
+    if(impData.profile){applyProf(impData.profile);store('bk_hold','')}
     dirty={cal:true,exp:true};$('impDlg').close();build();toast('יובאו '+r.events+' אירועים'+(r.state?' והוצאות':''))}
   catch(e){toast('שגיאה בייבוא: '+e.message)}b.disabled=false};
 
