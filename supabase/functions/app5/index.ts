@@ -1,6 +1,7 @@
 import { authorized, CORS, gemini, json, sb } from "./config.ts";
 import { clip, DECL, STEP, stepResult } from "./tools.ts";
 import { tts } from "./voice.ts";
+import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
 
 const USER = "me";
 
@@ -544,8 +545,10 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 				});
 			case "reset_month": {
 				if (a.confirmed !== true) return { error: "איפוס החודש דורש אישור שני מפורש של המשתמש. שאל אותו 'בטוח שלאפס?' וקרא שוב רק אחרי שאישר." };
+				const month = a.month || monthKey(tz);
+				if ((await getRow())?.state?.months?.[month]) await backup("before_reset", tz);
 				return await mutate(tz, (S) => {
-					const m = S.months[a.month || monthKey(tz)];
+					const m = S.months[month];
 					if (!m) return { error: "אין נתונים לחודש הזה" };
 					m.cats.forEach((c: any) => c.amount = 0); m.seps.forEach((x: any) => x.amount = 0); m.log = [];
 					return { ok: true, note: "החודש אופס. סך הכסף הכללי לא השתנה." };
@@ -688,13 +691,39 @@ Deno.serve(async (req) => {
 			return error ? json({ error: error.message }, 500) : json({ items });
 		}
 		if (body.action === "export_all") {
-			const ev = await sb.from("events").select("*").eq("user_id", USER).order("start_at");
-			if (ev.error) return json({ error: ev.error.message }, 500);
-			const st = await getRow(), mem = await getRow("mem");
-			return json({ events: ev.data, state: st?.state ?? null, memories: mem?.state?.items ?? [] });
+			return json(await snapshot());
+		}
+		if (body.action === "history_add") return json(await historyAdd(body.items));
+		if (body.action === "history_list") return json(await historyList(body.before, body.limit));
+		if (body.action === "history_delete") return json(await historyDelete(body.before));
+		if (body.action === "backup_now") return json(await backup(body.reason === "daily" ? "daily" : "manual", tz, body.settings));
+		if (body.action === "backup_list") return json(await backupList());
+		if (body.action === "settings_last") return json(await lastSettings());
+		if (body.action === "backup_restore") {
+			const d = await backupGet(body.id); // read first: the new backup may push this one out
+			await backup("before_restore", tz, body.settings, false);
+			// events come back as they were; events added since then stay
+			const rows = (d.events ?? []).map((e: any) => ({
+				id: e.id, user_id: USER, title: e.title, start_at: e.start_at, end_at: e.end_at ?? null, location: e.location ?? null,
+				notes: e.notes ?? null, recurrence: e.recurrence ?? null, icon: e.icon ?? null, color: e.color ?? null, recur: e.recur ?? null,
+			}));
+			for (let i = 0; i < rows.length; i += 200) {
+				const { error } = await sb.from("events").upsert(rows.slice(i, i + 200), { onConflict: "id" });
+				if (error) return json({ error: error.message }, 500);
+			}
+			if (d.state?.months) {
+				const cur = await getRow();
+				const { error } = await sb.from("app_state").upsert({ user_id: USER, state: d.state, version: (cur?.version ?? 0) + 1, updated_at: new Date().toISOString() });
+				if (error) return json({ error: error.message }, 500);
+			}
+			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
+			if (error) return json({ error: error.message }, 500);
+			await prune();
+			return json({ restored: true, events: rows.length, settings: d.settings ?? null });
 		}
 		if (body.action === "import_all") {
 			const d = body.data ?? {};
+			await backup("before_import", tz, body.settings);
 			let nEv = 0;
 			if (Array.isArray(d.events) && d.events.length) {
 				const rows = d.events.filter((e: any) => e && e.title && e.start_at).slice(0, 5000).map((e: any) => {
@@ -738,6 +767,7 @@ Deno.serve(async (req) => {
 				return error ? json({ error: error.message }, 500) : json({ version: 1 });
 			}
 			if ((body.version ?? 0) !== row.version) return json({ conflict: true, version: row.version, state: row.state });
+			if (body.importing || bigLoss(row.state, body.state)) await backup(body.importing ? "before_import" : "before_reset", tz);
 			const { data, error } = await sb.from("app_state")
 				.update({ state: body.state, version: row.version + 1, updated_at: new Date().toISOString() })
 				.eq("user_id", USER).eq("version", row.version).select("version");
