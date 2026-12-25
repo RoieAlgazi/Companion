@@ -563,7 +563,7 @@ body.prof-open #toast{z-index:45}
 .rec{width:100%;display:flex;align-items:center;gap:12px;padding:10px 0;text-align:start;border-bottom:1px solid rgba(var(--pr,124,92,240),.18)}
 .rec i{flex:none;width:30px;font-style:normal;font-size:22px;text-align:center}.rec span{flex:1;min-width:0}.rec b{display:block;overflow-wrap:anywhere}.rec small{display:block;font-size:13px;color:var(--mu);line-height:1.4}.rec em{flex:none;font-style:normal;font-weight:700}.rec.off i,.rec.off b,.rec.off em{opacity:.5}
 :where(#recDlg,#evDlg,#fDlg) select{width:100%;padding:11px 12px;border:1px solid #d9d3f5;border-radius:14px;font:inherit;background:#f6f4ff;color:var(--ink);min-height:46px}
-.pt select,#profScr .pt input{width:auto!important;min-width:112px;flex:none}.ntS{display:flex;gap:9px;align-items:center;font-weight:600;padding:4px 0}.ntS i{width:9px;height:9px;border-radius:50%;background:#2f9e55;flex:none}.ntS.no i{background:rgba(var(--pr,124,92,240),.4)}
+.pt select,#profScr .pt input{width:auto!important;min-width:112px;flex:none}.ntS{display:flex;gap:9px;align-items:center;font-weight:600;padding:4px 0}.ntS i{width:9px;height:9px;border-radius:50%;background:#2f9e55;flex:none}.ntB{display:flex;align-items:center;gap:8px;min-height:46px}.ntB>span{flex:1;min-width:0;white-space:nowrap;font-size:15px}.ntP{position:relative;z-index:1;display:inline-block;margin:0 5px;padding:.2em .5em;border-radius:9px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.16);color:var(--pud);font-weight:700;line-height:1.3;box-shadow:0 2px 6px -2px rgba(var(--pr,124,92,240),.6);transition:opacity .2s}.ntP::after{content:'';position:absolute;top:50%;left:50%;width:max(100%,46px);height:46px;transform:translate(-50%,-50%)}.ntP.off{opacity:.45}.ntQ{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.ntQ button{min-width:0;min-height:46px}.ntS.no i{background:rgba(var(--pr,124,92,240),.4)}
 #introC{position:fixed;inset:0;width:100%;height:100%;z-index:90;touch-action:none}
 html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-index:89}
 </style>
@@ -1585,6 +1585,14 @@ async function ntOff(){try{var r=await api({action:'notify_disable',device:ntDev
 async function ntSync(){if(!load('push_on')||ntWhy()||Notification.permission!=='granted')return;
   try{var r=await api({action:'notify_info',device:ntDev()});if(!r.key||r.other){ntSet(r);return}
     ntSet(await api({action:'notify_sync',device:ntDev(),sub:await ntSub(r.key),settings:{cur:P.cur,h24:P.h24!==false}}))}catch(e){}}
+function ntPct(now,done){var d=dlg('pctDlg'),g=mk('div','ps ntQ'),L=[50,60,70,75,80,90,95],inp=mk('input','ltr'),err=mk('div','err'),row=mk('div','row'),l=mk('label','','אחוז אחר (1 עד 99)'),no=mk('button','','ביטול'),ok=mk('button','primary','שמור');
+  function pick(v){d.close();if(v!==now)done(v)}
+  d.appendChild(mk('h2','','באיזה אחוז להתריע?'));L.forEach(function(v){var b=mk('button',v===now?'on':'',v+'%');b.type='button';b.dir='ltr';b.setAttribute('aria-pressed',v===now);b.onclick=function(){pick(v)};g.appendChild(b)});d.appendChild(g);
+  inp.id='pctIn';l.htmlFor='pctIn';inp.inputMode='numeric';inp.maxLength=3;inp.autocomplete='off';inp.placeholder='למשל 85';if(L.indexOf(now)<0)inp.value=now;d.appendChild(l);d.appendChild(inp);
+  err.setAttribute('role','alert');err.style.cssText='min-height:20px;margin-top:6px';d.appendChild(err);
+  no.type=ok.type='button';no.onclick=function(){d.close()};ok.onclick=function(){var t=inp.value.trim().replace(/%$/,'');if(!/^\d{1,2}$/.test(t)||+t<1){err.textContent='צריך מספר שלם מ-1 עד 99.';return}pick(+t)};
+  inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();ok.onclick()}};
+  row.appendChild(no);row.appendChild(ok);d.appendChild(row);d.showModal()}
 function ntDraw(){var box=$('ntBox');if(!box)return;box.textContent='';var why=ntWhy(),s=nt&&nt.settings,on=nt&&nt.active&&!why;
   function st(t){var x=mk('div','ntS'+(on?'':' no'));x.appendChild(mk('i'));x.appendChild(mk('span','',t));box.appendChild(x)}
   if(why){st('לא פעילות במכשיר הזה');why.forEach(function(t){hint(box,t)})}
@@ -1597,7 +1605,15 @@ function ntDraw(){var box=$('ntBox');if(!box)return;box.textContent='';var why=n
   function time(k,label){var e=mk('input','ltr');e.type='time';e.value=s[k];e.onchange=function(){if(!e.value){e.value=s[k];return}var c={};c[k]=e.value;ntSave(c);deps()};return line(label,e)}
   sw('events','תזכורות לאירועים');
   var ls=leadSel(LEADS,s.lead);ls.value=s.lead;ls.onchange=function(){ntSave({lead:+ls.value})};var l1=line('ברירת מחדל לפני אירוע',ls);
-  sw('budget','תקציב','כשקטגוריה מגיעה ל-80% מהתקרה וכשהיא עוברת אותה');
+  /* the budget: two switches, and the percent is a button inside the sentence. The sentence always stays in one line */
+  var bh=mk('div','','תקציב'),pc=mk('button','ntP'),bs=[];bh.style.paddingTop='10px';box.appendChild(bh);pc.type='button';pc.dir='ltr';
+  function bRow(k,parts,say){var r=mk('div','ntB'),t=mk('span'),b=mk('button','sw2'+(s[k]?' on':''));parts.forEach(function(x){t.appendChild(typeof x==='string'?document.createTextNode(x):x)});b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-checked',s[k]);b.setAttribute('aria-label',say);
+    b.onclick=function(){var c={};c[k]=!s[k];ntSave(c);s[k]=c[k];b.classList.toggle('on',c[k]);b.setAttribute('aria-checked',c[k]);pct()};r.appendChild(t);r.appendChild(b);box.appendChild(r);bs.push(t)}
+  function pct(){pc.textContent=s.pct+'%';pc.classList.toggle('off',!s.near);pc.setAttribute('aria-label','שינוי האחוז. עכשיו '+s.pct+'%');fit()}
+  function fit(){var z=15;bs.forEach(function(t){t.style.fontSize='';if(t.clientWidth&&t.scrollWidth>t.clientWidth)z=Math.min(z,Math.floor(150*(t.clientWidth-4)/t.scrollWidth)/10)});bs.forEach(function(t){t.style.fontSize=z+'px'})}
+  bRow('near',['כשקטגוריה מגיעה ל-',pc,'מהתקרה'],'התראה כשקטגוריה מגיעה לאחוז שנבחר מהתקרה');bRow('over',['כשקטגוריה עוברת את התקרה'],'התראה כשקטגוריה עוברת את התקרה');
+  pc.onclick=function(){ntPct(s.pct,function(v){ntSave({pct:v});s.pct=v;pct()})};pct();
+  if(window.ResizeObserver)new ResizeObserver(fit).observe(box);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
   sw('rec','הוצאות קבועות','יום לפני החיוב, ב-10:00');
   sw('morning','תקציר בוקר','האירועים של היום וכמה אפשר להוציא');
   var l2=time('morningAt','שעת התקציר'),qh=mk('div','ph');box.appendChild(qh);

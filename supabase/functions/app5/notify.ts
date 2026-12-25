@@ -26,7 +26,7 @@ type Note = {
 };
 
 const USER = "me", MIN = 60000, DAY = 1440;
-const DEF = { events: true, budget: true, rec: true, morning: true, lead: 30, morningAt: "08:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
+const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, lead: 30, morningAt: "08:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
 type Settings = typeof DEF;
 const REC_AT = "10:00", LATE = 120; // the morning summary may be up to two hours late
 const name = (v: any, n = 80) => `\u2068${clip(v, n)}\u2069`; // keeps an English name in its place inside a Hebrew sentence
@@ -40,10 +40,11 @@ export function leadText(m: number) {
 
 export function clean(raw: any, base: Settings = DEF): Settings {
 	const o: any = { ...base }, r = raw && typeof raw === "object" ? raw : {};
-	for (const k of ["events", "budget", "rec", "morning", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
+	for (const k of ["events", "near", "over", "rec", "morning", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
 	for (const k of ["morningAt", "qFrom", "qTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])) o[k] = r[k];
 	const l = reminderOf(r.lead ?? null);
 	if (l !== null && l >= 0) o.lead = l;
+	if (Number.isInteger(r.pct) && r.pct >= 1 && r.pct <= 99) o.pct = r.pct;
 	if (["₪", "$", "€", "£"].includes(r.cur)) o.cur = r.cur;
 	return o;
 }
@@ -95,27 +96,36 @@ export function notify(h: Helpers) {
 	}
 
 	// ---------- 2. budget ----------
-	function budgetNotes(s: Settings, state: any, now: number): Note[] {
+	// one mark for the chosen percent and one for the cap. The percent is part of its mark, so a new percent is a new notification
+	function budgetMarks(s: Settings, state: any, now: number) {
 		const month = h.local(now).date.slice(0, 7), saved = !!state?.months?.[month];
 		if (!Object.keys(state?.months ?? {}).length) return [];
-		const out: Note[] = [];
-		for (const c of h.open(state, now).months[month].cats) {
-			if (!(c.cap > 0) || c.amount < h.r2(c.cap * 0.8)) continue;
+		return h.open(state, now).months[month].cats.filter((c: any) => c.cap > 0).map((c: any) => {
 			// by name and by id: a new name in the middle of the month, or a month that is not opened yet, do not send again
-			const key = (l: number) => [`cap:${month}:${h.plain(c.name)}:${l}`, ...(saved ? [`cap:${month}:#${c.id}:${l}`] : [])];
-			const over = c.amount > c.cap, n = name(c.name, 40), left = h.r2(c.cap - c.amount);
-			const body = over ? `${sum(s, c.amount)} מתוך ${sum(s, c.cap)}, ${sum(s, -left)} מעל התקרה.` : `${sum(s, c.amount)} מתוך ${sum(s, c.cap)}. ${left ? `נשארו ${sum(s, left)} החודש.` : "הגעת לתקרה."}`;
+			const key = (l: string) => [`cap:${month}:${h.plain(c.name)}:${l}`, ...(saved ? [`cap:${month}:#${c.id}:${l}`] : [])];
+			return { c, near: c.amount >= h.r2(c.cap * s.pct / 100) ? key("p" + s.pct) : null, over: c.amount > c.cap ? key("over") : null };
+		});
+	}
+	function budgetNotes(s: Settings, state: any, now: number): Note[] {
+		const out: Note[] = [];
+		for (const { c, near, over } of budgetMarks(s, state, now)) {
+			// straight over the cap is one notification: about the cap, or about the percent when the other one is off
+			const cap = s.over && over, keys = cap || (s.near && near);
+			if (!keys) continue;
+			const n = name(c.name, 40), left = h.r2(c.cap - c.amount), of = `${sum(s, c.amount)} מתוך ${sum(s, c.cap)}`;
 			out.push({
-				keys: key(over ? 100 : 80), ...(over ? { also: key(80) } : {}), go: "exp", ttl: 6 * 3600,
-				...(s.show ? { title: over ? `עברת את התקרה של ${n}` : `ניצלת ${Math.floor(c.amount / c.cap * 100)}% מהתקרה של ${n}`, body }
-					: { title: `כדאי לבדוק את התקציב של ${n}`, body: over ? "הוא עבר את התקרה החודשית." : "הוא מתקרב לתקרה החודשית." }),
+				keys, ...(cap && s.near && near ? { also: near } : {}), go: "exp", ttl: 6 * 3600,
+				...(s.show ? {
+					title: cap ? `עברת את התקרה של ${n}` : `ניצלת ${Math.max(s.pct, Math.floor(c.amount / c.cap * 100))}% מהתקרה של ${n}`,
+					body: left < 0 ? `${of}, ${sum(s, -left)} מעל התקרה.` : `${of}. ${left ? `נשארו ${sum(s, left)} החודש.` : "הגעת לתקרה."}`,
+				} : { title: `כדאי לבדוק את התקציב של ${n}`, body: over ? "הוא עבר את התקרה החודשית." : "הוא הגיע לסף שבחרת." }),
 			});
 		}
 		return out;
 	}
-	// what is already true now is marked as sent, so turning the notifications on never tells about the past
-	async function baseline(now = Date.now()) {
-		const keys = budgetNotes(DEF, (await h.load())?.state, now).flatMap((n) => [...n.keys, ...(n.also ?? [])]);
+	// what is already true now is marked as sent, so turning a notification on never tells about the past
+	async function baseline(s: Settings, now = Date.now(), which = { near: true, over: true }) {
+		const keys = budgetMarks(s, (await h.load())?.state, now).flatMap((m: any) => [...(which.near && m.near || []), ...(which.over && m.over || [])]);
 		if (keys.length) fail((await sb.rpc("push_claim", { p_keys: keys, p_at: new Date(now).toISOString() })).error);
 	}
 
@@ -175,7 +185,9 @@ export function notify(h: Helpers) {
 	}
 	async function save(raw: any, now = Date.now()) {
 		const r = await row(), s = clean(raw, r.s), meta = { ...r.meta, since: { ...r.meta.since } };
-		if (s.budget && !r.s.budget) await baseline(now);
+		// only the mark that changed: a crossing that still waits for the end of the quiet hours is not lost
+		const which = { near: s.near && (!r.s.near || s.pct !== r.s.pct), over: s.over && !r.s.over };
+		if (which.near || which.over) await baseline(s, now, which);
 		for (const k of ["events", "rec", "morning"] as const) if (s[k] && !r.s[k]) meta.since[k] = now;
 		if (s.lead !== r.s.lead) meta.def = { prev: r.s.lead, at: now };
 		await store(s, meta);
@@ -195,9 +207,9 @@ export function notify(h: Helpers) {
 			case "notify_enable": {
 				const sub = readSub(b.sub);
 				if (!sub || !device) return { error: "הרישום להתראות לא תקין" };
-				await baseline(now);
-				const r = await row();
-				await store(clean(b.settings, r.s), { since: { events: now, rec: now, morning: now } });
+				const s = clean(b.settings, (await row()).s);
+				await baseline(s, now);
+				await store(s, { since: { events: now, rec: now, morning: now } });
 				fail((await sb.from("push_subscriptions").upsert({ user_id: USER, device, ...sub, created_at: new Date(now).toISOString() })).error);
 				break;
 			}
@@ -263,15 +275,21 @@ export function notify(h: Helpers) {
 			const due = h.at(today, awake(s, t.at(s)));
 			return s[t.type] && (!t.on || t.on(today)) && now >= due && now < due + t.late * MIN && due >= (r.meta.since?.[t.type] ?? 0);
 		});
-		if (!s.budget && !hours.length) return { sent };
+		if (!s.near && !s.over && !hours.length) return { sent };
 		const sig = (v: number) => [today, v, ...hours.map((t) => t.type)].join("|");
 		if (sig(await h.version()) === r.seen) return { sent };
 		const data = await h.load(), state = data?.state;
 		for (const t of hours) for (const n of await t.make(s, state, now)) await deliver(n);
-		if (s.budget) for (const n of budgetNotes(s, state, now)) await deliver(n);
+		for (const n of budgetNotes(s, state, now)) await deliver(n);
 		if (!again && r.updated) fail((await sb.from("notify_settings").update({ seen: sig(data?.version ?? 0) }).eq("user_id", USER).eq("updated_at", r.updated)).error);
 		return { sent };
 	}
 
-	return { action, tick, save, baseline };
+	// after a restore or an import: the settings come back, and budgets that came back over their mark are not news
+	async function restored(settings: any) {
+		if (settings) await save(settings);
+		await baseline((await row()).s);
+	}
+
+	return { action, tick, restored };
 }

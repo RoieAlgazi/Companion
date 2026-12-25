@@ -794,12 +794,6 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 	return "הפעולה ארכה יותר מדי, נסה לנסח שוב.";
 }
 
-// after a restore or an import: the notification settings come back, and budgets that came back over the cap are not news
-async function restoreNotify(settings: any) {
-	await NOTIFY.baseline();
-	if (settings) await NOTIFY.save(settings);
-}
-
 Deno.serve(async (req) => {
 	if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 	// the scheduled job: a separate secret that can only run the check
@@ -869,7 +863,7 @@ Deno.serve(async (req) => {
 			}
 			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
 			if (error) return json({ error: error.message }, 500);
-			await restoreNotify(d.notify);
+			await NOTIFY.restored(d.notify);
 			await prune();
 			return json({ restored: true, events: rows.length, settings: d.settings ?? null });
 		}
@@ -905,7 +899,7 @@ Deno.serve(async (req) => {
 				await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
 				nMem = items.length;
 			}
-			await restoreNotify(d.notify);
+			await NOTIFY.restored(d.notify);
 			return json({ events: nEv, state: st, memories: nMem });
 		}
 		if (body.action === "list") {
