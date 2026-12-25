@@ -2,17 +2,17 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>Venus</title>
+<title>Orion</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Venus">
+<meta name="apple-mobile-web-app-title" content="Orion">
 <meta name="theme-color" content="#e6e4fa">
 <link rel="apple-touch-icon" href="icon-venus-planet.png">
 <link rel="icon" type="image/png" href="icon-venus-planet.png">
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
 <script>
 var ACC={purple:['#6d4cf0','#8f74ff','#5a3be0'],blue:['#2f6fed','#6aa0ff','#1f55c9'],teal:['#0e9c8f','#3fd0c0','#0b7a70'],pink:['#d63b8a','#ff7ab8','#b02a6e'],orange:['#e8741a','#ffa25c','#c25c0f'],green:['#2f9e55','#5ccb8e','#23793f']};
-var PDEF={name:'',theme:'auto',accent:'purple',tsize:'m',motion:true,sound:true,tone:'friendly',len:'normal',custom:'',voice:'',rate:1,auto:false,week:0,h24:true,cur:'₪',pin:'',pinLen:4,intro:'sound',speed:1,star:'planet',bg:'lake'};
+var PDEF={name:'',theme:'auto',accent:'purple',tsize:'m',motion:true,sound:true,tone:'friendly',len:'normal',custom:'',voice:'',rate:1,auto:false,week:0,h24:true,cur:'₪',pin:'',pinLen:4,intro:'sound',nm:'star',speed:1,star:'planet',bg:'lake'};
 var P=(function(){var o={};try{o=JSON.parse(localStorage.getItem('prof')||'{}')}catch(e){}return pairUp(Object.assign({},PDEF,o))})();
 /* the desert world is one picture: its globe and its background never part */
 function pairUp(p,key){if((p.star==='dune')!==(p.bg==='dune')){var a={oasis:'desert',planet:'lake'},b={desert:'oasis',lake:'planet'};if(key==='bg')p.star=b[p.bg]||p.bg;else if(key==='star')p.bg=a[p.star]||p.star;else if(p.star==='dune')p.star=b[p.bg]||p.bg;else p.bg=a[p.star]||p.star}return p}
@@ -21,7 +21,10 @@ function WS(){return +P.week||0}
 /* the desert brings its own colours, unless another accent was picked */
 var WCOL={dune:{w:1,l:['#d9a552','#f8d892','#f6d28c'],d:['#d9a552','#f8d892','#86602a'],t:['#0d1020','#0b0e1b'],c:[['64,45,54','#fcf7f0','#e6d3c8','#40303a','#4c3a44','255,232,200'],['40,32,50','#fcf7f0','#e6d3c8','#33262f','#3f3039','255,232,200']]},system:{w:1,l:['#d9a552','#f8d892','#f6d28c'],d:['#d9a552','#f8d892','#86602a'],t:['#070812','#05060f'],c:[['40,36,60','#fcf7f0','#beb6c4','#262340','#302d4a','255,232,200'],['20,18,32','#fcf7f0','#beb6c4','#181728','#24233c','255,232,200']]},mercury:{l:['#a8743c','#e6b878','#7c5226'],d:['#c4954a','#f3cf8a','#86602a'],t:['#a3a6b4','#0c0806'],c:[['255,250,242','#33261f','#6b564a','#fffcf7','#f6ecdf','110,76,50'],['36,28,27','#fcf6ee','#c4b6b4','#2a2120','#372b29','255,234,204']]},venus:{l:['#bf6a2c','#f2b264','#95481a'],d:['#c4954a','#f3cf8a','#86602a'],t:['#dba864','#1c1218'],c:[['255,246,226','#42230f','#744a2c','#fffaf0','#faebd2','140,80,36'],['42,27,34','#fcf6ee','#c4b6b4','#2e1f26','#3a2830','255,234,204']]},uranus:{l:['#b07f38','#eec688','#0f6a7a'],d:['#c4954a','#f3cf8a','#86602a'],t:['#66bfce','#060c18'],c:[['246,255,254','#153a46','#3f6a76','#fafffe','#e6f6f6','30,100,120'],['22,30,46','#fcf6ee','#b4c2cc','#182338','#223048','255,234,204']]},desert:{l:['#c8562b','#f0a04e','#a8421a'],d:['#4488d8','#8fd0ff','#1f5da8'],t:['#8fc3cf','#070b1c'],c:[['255,248,238','#3b2219','#7d5746','#fffaf3','#fbeede','150,74,34'],['20,36,70','#eef6ff','#a9c0dc','#132445','#1a305c','190,226,255']]},mars:{l:['#c2411f','#ff9a5c','#a03214'],d:['#d2603a','#ffae80','#8e3a22'],t:['#cf977c','#07070f'],c:[['255,243,234','#3f170d','#6e3322','#fff8f2','#fbe9dd','140,54,24'],['44,25,40','#fdf0ea','#cdb4b6','#2c1a28','#3a2333','255,214,190']]},saturn:{l:['#b07f34','#eccb86','#8c611f'],d:['#b98a3e','#f3d595','#7d5a24'],t:['#abb7c9','#06070f'],c:[['255,251,240','#3f2f1d','#6d5637','#fffcf5','#f8efdc','130,92,40'],['32,28,54','#f9f3e8','#bfb6c6','#221d38','#2d2748','255,232,196']]},earth:{l:['#b9772f','#f0c07a','#8d5420'],d:['#c4954a','#f3cf8a','#86602a'],t:['#669bce','#0b0c18'],c:[['255,249,240','#33262c','#6a5450','#fffcf7','#f8ecdd','120,80,50'],['27,25,42','#fbf7f0','#b9b4c6','#1f1d30','#2a2740','255,236,206']]},jupiter:{l:['#c05a35','#f3b27c','#9c4322'],d:['#c4683f','#ffc096','#7e3c26'],t:['#9db1be','#060812'],c:[['255,248,240','#43201a','#754636','#fffaf4','#f9ebdf','150,70,46'],['46,28,46','#fff2ea','#d0b4bc','#2c1c2e','#3c2740','255,220,200']]},neptune:{w:1,l:['#3f7dff','#8fd0ff','#f2f9ff'],d:['#2f78e0','#9adcff','#1d4f9c'],t:['#1f4fb2','#03050f'],c:[['20,62,152','#ffffff','#d6e8ff','#2456b4','#2f66c8','200,228,255'],['10,30,82','#eef7ff','#a4c0e6','#0c2360','#14357c','170,215,255']]}};
 function accent(dk){var w=WCOL[P.bg];return w&&(P.accent==='purple'||!ACC[P.accent])?w[dk?'d':'l']:ACC[P.accent]||ACC.purple}
-function applyTheme(){var mq=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches,eff=P.theme==='auto'?(mq?'dark':'light'):P.theme,r=document.documentElement,a=accent(eff==='dark');
+var STN={system:'Solar',dune:'Arrakis',mercury:'Mercury',venus:'Venus',earth:'Earth',mars:'Mars',jupiter:'Jupiter',saturn:'Saturn',uranus:'Uranus',neptune:'Neptune',oasis:'Oasis',planet:'Venus',classic:'Venus'};
+function botName(){return P.nm==='app'?'Orion':STN[P.star]||'Orion'}
+function applyBrand(){var b=document.querySelector('.brand'),n=botName();if(b&&b.textContent!==n)b.textContent=n}
+function applyTheme(){applyBrand();var mq=window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches,eff=P.theme==='auto'?(mq?'dark':'light'):P.theme,r=document.documentElement,a=accent(eff==='dark');
   r.dataset.th=eff;if(WCOL[P.bg])r.dataset.pal=P.bg;else delete r.dataset.pal;r.style.setProperty('--pu',a[0]);r.style.setProperty('--pu2',a[1]);r.style.setProperty('--pud',eff==='dark'?a[1]:a[2]);
   r.style.setProperty('--tz',{s:.92,m:1,l:1.15}[P.tsize]||1);
   var m=document.querySelector('meta[name=theme-color]');if(m)m.content=WCOL[P.bg]?WCOL[P.bg].t[eff==='dark'?1:0]:eff==='dark'?'#100e26':'#e6e4fa';
@@ -579,7 +582,7 @@ html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-inde
 <path d="M633.45 548.21A276.89 80.88 4.88 0 1 81.69 501.11" fill="none" stroke="#e9e4ff" stroke-opacity=".75" stroke-width="1.6" transform="translate(0 2.2)"/>
 </svg>
     </div>
-    <div id="greet"><div class="brand">Venus</div><h1>שלום!</h1><p>איך אפשר לעזור לך היום?</p></div>
+    <div id="greet"><div class="brand">Orion</div><h1>שלום!</h1><p>איך אפשר לעזור לך היום?</p></div><script>applyBrand()</script>
   </div>
   <div id="log" aria-live="polite"></div>
   <div id="tray" hidden></div>
@@ -633,7 +636,7 @@ html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-inde
 <dialog id="memDlg"><h2>מה Venus זוכר עליי</h2><div id="memList"></div><div class="row"><button type="button" class="primary" id="memClose">סגור</button></div></dialog>
 <dialog id="pinDlg"><h2>קוד נעילה</h2><label for="pin1">קוד חדש (4 עד 6 ספרות)</label><input id="pin1" class="ltr" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><label for="pin2">אימות הקוד</label><input id="pin2" class="ltr" type="password" inputmode="numeric" maxlength="6" autocomplete="off"><div id="pinErr" style="color:#b3261e;font-size:14px;min-height:20px;margin-top:8px"></div><div class="row"><button type="button" id="pinCancel">ביטול</button><button type="button" class="primary" id="pinOk">שמור</button></div></dialog>
 <dialog id="impDlg"><h2>ייבוא גיבוי</h2><p id="impTxt" style="line-height:1.5"></p><div class="row"><button type="button" id="impNo">ביטול</button><button type="button" class="primary" id="impYes">ייבא</button></div></dialog>
-<section id="lock" aria-label="נעילה"><h2>VENUS</h2><div class="dots2" id="lDots"></div><div class="msg2" id="lMsg"></div><div class="pad" id="lPad"></div><button class="lk" id="lForgot" type="button">שכחתי את הקוד</button><div id="lReset" style="display:none;flex-direction:column;gap:10px;align-items:center"><input id="lSec" type="password" class="ltr" placeholder="סיסמת האפליקציה (APP_SECRET)" autocomplete="off"><button class="lk" id="lSecOk" type="button">אפס קוד</button></div></section>
+<section id="lock" aria-label="נעילה"><h2>ORION</h2><div class="dots2" id="lDots"></div><div class="msg2" id="lMsg"></div><div class="pad" id="lPad"></div><button class="lk" id="lForgot" type="button">שכחתי את הקוד</button><div id="lReset" style="display:none;flex-direction:column;gap:10px;align-items:center"><input id="lSec" type="password" class="ltr" placeholder="סיסמת האפליקציה (APP_SECRET)" autocomplete="off"><button class="lk" id="lSecOk" type="button">אפס קוד</button></div></section>
 
 <section id="dayScr" aria-label="אירועי היום">
   <div class="dtop"><button class="round glass" id="dBack" data-i="r" aria-label="חזרה"></button><h2 id="dTitle"></h2><button class="round glass" id="dAdd" data-i="plus" aria-label="הוסף אירוע"></button></div>
@@ -695,7 +698,7 @@ var dirty={cal:true,exp:true};
 async function api(body){
   var url=load('fn_url'),secret=load('fn_secret');
   if(!url||!secret) throw new Error('הגדר כתובת וסיסמה בהגדרות.');
-  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({tz:Intl.DateTimeFormat().resolvedOptions().timeZone,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom}},body))});
+  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({tz:Intl.DateTimeFormat().resolvedOptions().timeZone,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom,bot:botName()}},body))});
   var data=await res.json();
   if(!res.ok||data.error) throw new Error(res.status===401?'הסיסמה שגויה.':String(data.error||res.status));
   return data;
@@ -827,7 +830,7 @@ function selText(t){var d=dlg('selDlg'),b=el('div','selT',t),row=el('div','row')
 /* chat with live steps: the server sends each step as it happens */
 async function apiChat(body,onStep){
   var url=load('fn_url'),secret=load('fn_secret');
-  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({stream:true,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom}},body))});
+  var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({stream:true,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom,bot:botName()}},body))});
   if(!res.ok||!res.body||!/event-stream/.test(res.headers.get('content-type')||'')){var d={};try{d=await res.json()}catch(e){}if(!res.ok||d.error)throw new Error(res.status===401?'הסיסמה שגויה.':String(d.error||res.status));return d}
   var rd=res.body.getReader(),dec=new TextDecoder(),buf='',out=null;
   function eat(){var i;while((i=buf.indexOf('\n\n'))>=0){var ln=buf.slice(0,i);buf=buf.slice(i+2);if(ln.indexOf('data: ')!==0)continue;
@@ -1290,13 +1293,14 @@ function picker(c,key,opts,ar,thumb){var g=mk('div','pk');g.style.setProperty('-
 window.themeThumbs=function(){var a=document.querySelectorAll('.pk');for(var i=0;i<a.length;i++)if(a[i].__t)setTimeout(a[i].__t,30)};
 function build(){
   body.textContent='';
-  var c=card('הפרופיל שלי');lab(c,'איך Venus יקרא לך?');
+  var c=card('הפרופיל שלי');lab(c,'איך הבוט יקרא לך?');
   var n=mk('input');n.type='text';n.maxLength=30;n.placeholder='השם שלך';n.value=P.name;n.autocomplete='off';n.dir='auto';n.oninput=function(){P.name=n.value.trim();saveP();applyName()};c.appendChild(n);
   hint(c,'השם מופיע במסך הבית והבוט יפנה אליך בו.');
 
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
   lab(c,'צבע ראשי');var sw=mk('div','sws2');Object.keys(ACC).forEach(function(k){var b=mk('button',P.accent===k?'on':'');b.type='button';b.setAttribute('aria-label',k);b.style.background='linear-gradient(135deg,'+ACC[k][0]+','+ACC[k][1]+')';b.onclick=function(){P.accent=k;[].forEach.call(sw.children,function(x){x.classList.remove('on')});b.classList.add('on');chg()};sw.appendChild(b)});c.appendChild(sw);
   lab(c,'גודל טקסט בצ׳אט וביומן');seg(c,'tsize',[['s','קטן'],['m','רגיל'],['l','גדול']]);
+  lab(c,'השם באפליקציה');seg(c,'nm',[['star','לפי הכוכב'],['app','תמיד Orion']]);
   lab(c,'אינטרו בפתיחה');seg(c,'intro',[['sound','עם סאונד'],['silent','בלי סאונד'],['off','כבוי']]);hint(c,'עם סאונד: אייפון דורש נגיעה אחת במסך לפני שהוא מאפשר צליל.');
   tog(c,'motion','תנועת הכדור והאסטרואידים',function(v){sp.classList.toggle('off',!v)});
   var sp=mk('div','spd'+(P.motion===false?' off':''));c.appendChild(sp);
@@ -1327,15 +1331,15 @@ tog(c,'sound','סאונד באנימציה');
   sel.onchange=function(){P.voice=sel.value;elB.hidden=P.voice!=='el';elWarn=0;saveP()};
   lab(c,'מהירות דיבור');var rg=mk('input');rg.type='range';rg.min=.7;rg.max=1.3;rg.step=.05;rg.value=P.rate;rg.oninput=function(){P.rate=+rg.value;saveP()};c.appendChild(rg);
   tog(c,'auto','הקראת תשובות אוטומטית (גם בצ׳אט רגיל)');
-  btn(c,'🔊 נסה את הקול',function(){elUnlock();speak((P.name?P.name+', ':'')+'שלום, אני Venus. ככה אני נשמע.',function(){},true)});
-  hint(c,'הקול של ElevenLabs יורד מהמכסה בחשבון שלך. אם הוא לא זמין, Venus עובר לבד לקול של האייפון.');
+  btn(c,'🔊 נסה את הקול',function(){elUnlock();speak((P.name?P.name+', ':'')+'שלום, אני '+botName()+'. ככה אני נשמע.',function(){},true)});
+  hint(c,'הקול של ElevenLabs יורד מהמכסה בחשבון שלך. אם הוא לא זמין, הבוט עובר לבד לקול של האייפון.');
 
   c=card('ברירות מחדל');lab(c,'תחילת שבוע');seg(c,'week',[[0,'ראשון'],[1,'שני'],[6,'שבת']],function(){dirty.cal=true});
   lab(c,'פורמט שעה');seg(c,'h24',[[true,'24 שעות'],[false,'AM / PM']]);
   lab(c,'סמל מטבע בהוצאות');seg(c,'cur',[['₪','₪'],['$','$'],['€','€'],['£','£']],function(){dirty.exp=true;if($('v-exp').classList.contains('on'))loadExp()});
 
   c=card('פרטיות ונתונים');
-  btn(c,'🧠 מה Venus זוכר עליי',openMem);
+  btn(c,'🧠 מה הבוט זוכר עליי',openMem);
   btn(c,'⬇️ ייצוא גיבוי (אירועים, הוצאות, זיכרונות)',doExport);
   btn(c,'⬆️ ייבוא גיבוי',function(){$('impFile').value='';$('impFile').click()});
   var lk=btn(c,P.pin?'🔒 קוד נעילה פעיל (לחץ להסרה)':'🔒 הגדר קוד נעילה',function(){if(P.pin){P.pin='';saveP();build();toast('קוד הנעילה הוסר')}else{$('pin1').value='';$('pin2').value='';$('pinErr').textContent='';$('pinDlg').showModal()}});
@@ -1359,7 +1363,7 @@ $('pBack').onclick=closeProfile;
 async function openMem(){var box=$('memList');box.textContent='טוען…';$('memDlg').showModal();
   try{var r=await api({action:'mem_list'});drawMem(r.items||[])}catch(e){box.textContent='שגיאה: '+e.message}}
 function drawMem(items){var box=$('memList');box.textContent='';
-  if(!items.length){box.appendChild(mk('p','ph','Venus עדיין לא שמר עליך כלום. הוא שומר פרטים קבועים שתספר לו, כמו שעת שינה או העדפות.'));return}
+  if(!items.length){box.appendChild(mk('p','ph','הבוט עדיין לא שמר עליך כלום. הוא שומר פרטים קבועים שתספר לו, כמו שעת שינה או העדפות.'));return}
   items.forEach(function(m,i){var r=mk('div','mi'),sp=mk('span','',m.text);sp.dir='auto';var b=mk('button','','🗑');b.type='button';var armed=false;
     b.onclick=async function(){if(!armed){armed=true;b.textContent='למחוק?';b.classList.add('arm');setTimeout(function(){armed=false;b.textContent='🗑';b.classList.remove('arm')},3500);return}
       try{var x=await api({action:'mem_delete',index:i});drawMem(x.items||[])}catch(e){toast('שגיאה: '+e.message)}};
@@ -1370,20 +1374,20 @@ $('memClose').onclick=function(){$('memDlg').close()};
 async function doExport(){
   try{var r=await api({action:'export_all'});
     var o={app:'venus',version:1,exported_at:new Date().toISOString(),events:r.events,state:r.state,memories:r.memories,profile:Object.assign({},P,{pin:'',pinLen:4})};
-    var txt=JSON.stringify(o,null,1),name='venus-backup-'+new Date().toISOString().slice(0,10)+'.json';
+    var txt=JSON.stringify(o,null,1),name='orion-backup-'+new Date().toISOString().slice(0,10)+'.json';
     var f=null;try{f=new File([txt],name,{type:'application/json'})}catch(e){}
-    if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'גיבוי Venus'});toast('הגיבוי מוכן. בחר "שמור בקבצים"');return}catch(e){if(e&&e.name==='AbortError')return}}
+    if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'גיבוי Orion'});toast('הגיבוי מוכן. בחר "שמור בקבצים"');return}catch(e){if(e&&e.name==='AbortError')return}}
     var u=URL.createObjectURL(new Blob([txt],{type:'application/json'})),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){a.remove();URL.revokeObjectURL(u)},4000);toast('הגיבוי ירד לקבצים')
   }catch(e){toast('שגיאה בייצוא: '+e.message)}}
 var impData=null;
 $('impFile').onchange=function(){var f=this.files&&this.files[0];if(!f)return;var rd=new FileReader();
   rd.onload=function(){try{var o=JSON.parse(rd.result);if(o.app!=='venus')throw new Error('x');impData=o;
-    $('impTxt').textContent='בגיבוי: '+(o.events||[]).length+' אירועים, '+(o.state?'נתוני הוצאות':'בלי הוצאות')+', '+(o.memories||[]).length+' זיכרונות. ההוצאות הנוכחיות יוחלפו בגיבוי, ואירועים שכבר קיימים יתעדכנו. להמשיך?';$('impDlg').showModal()}catch(e){toast('זה לא קובץ גיבוי של Venus')}};
+    $('impTxt').textContent='בגיבוי: '+(o.events||[]).length+' אירועים, '+(o.state?'נתוני הוצאות':'בלי הוצאות')+', '+(o.memories||[]).length+' זיכרונות. ההוצאות הנוכחיות יוחלפו בגיבוי, ואירועים שכבר קיימים יתעדכנו. להמשיך?';$('impDlg').showModal()}catch(e){toast('זה לא קובץ גיבוי של Orion')}};
   rd.readAsText(f)};
 $('impNo').onclick=function(){$('impDlg').close();impData=null};
 $('impYes').onclick=async function(){var b=$('impYes');b.disabled=true;
   try{var r=await api({action:'import_all',data:{events:impData.events,state:impData.state,memories:impData.memories}});
-    if(impData.profile){var pr=impData.profile;['name','tone','len','custom','week','h24','cur','accent','theme','tsize','speed','star','bg'].forEach(function(k){if(pr[k]!==undefined)P[k]=pr[k]});saveP();applyTheme();applyName()}
+    if(impData.profile){var pr=impData.profile;['name','tone','len','custom','week','h24','cur','accent','theme','tsize','speed','star','bg','nm','voice','elId','rate','auto','intro','motion','sound'].forEach(function(k){if(pr[k]!==undefined)P[k]=pr[k]});saveP();applyTheme();applyName()}
     dirty={cal:true,exp:true};$('impDlg').close();build();toast('יובאו '+r.events+' אירועים'+(r.state?' והוצאות':''))}
   catch(e){toast('שגיאה בייבוא: '+e.message)}b.disabled=false};
 
@@ -2055,8 +2059,8 @@ function introFrame(T,n,idle_,tap){var k=G.k,q=base(n),ign=T-.8,tv=io((T-TR)/TL)
   var sd=E((T-.2)/.6);if(T>0&&ign<.25)glow(x,q.x,yb,12+62*sd*sd,co.seed,.95*sd*(1-E(ign/.25)));
   if(ign>-.06&&ign<1.1){var f=ign<0?E((ign+.06)/.06):Math.pow(1-E(ign/.6),2);glow(x,q.x,yb,W*(.35+o3(ign/.5)),co.flash,f);if(ign>0){var w=o3(ign);x.globalAlpha=(1-w)*.8;x.strokeStyle=co.wave;x.lineWidth=1+6*(1-w);x.beginPath();x.arc(q.x,yb,W*1.1*w,0,P2);x.stroke();x.globalAlpha=1}}
   }x.globalCompositeOperation='source-over';var land=T>=TR+TL;
-  if(T>1.7&&!land){var fs=mix(54*Math.min(1,W/393),BF,tv),sp=mix(.16,.38,tv)*fs;x.font='800 '+fs+'px '+G.ff;x.textAlign='left';x.textBaseline='alphabetic';var tx='Venus'.split(''),ws=tx.map(function(c){return x.measureText(c).width}),tw=ws.reduce(function(a,b){return a+b+sp},-sp),xx=W/2-tw/2,y=mix(G.hz+135*Math.max(.8,k),BY,tv),nn=E((T-3.14)/.24);
-    tx.forEach(function(c,i){var v=o3((T-1.75-i*.08)/.55),gg=Math.max(0,1-Math.abs(T-2.25-i*.07)/.16);x.globalAlpha=v*mix(1,.85,tv);x.fillStyle='rgb('+Math.round(mix(255,PU[0],nn))+','+Math.round(mix(255,PU[1],nn))+','+Math.round(mix(255,PU[2],nn))+')';x.shadowColor='rgba('+co.name+',.95)';x.shadowBlur=(16+gg*24)*D*(1-nn);x.fillText(c,mix(xx,BR[i],tv),y+(1-v)*26);x.shadowBlur=0;xx+=ws[i]+sp});x.globalAlpha=1}
+  if(T>1.7&&!land){var fs=mix(54*Math.min(1,W/393),BF,tv),sp=mix(.16,.38,tv)*fs;x.font='800 '+fs+'px '+G.ff;x.textAlign='left';x.textBaseline='alphabetic';var tx=brand.textContent.split(''),stp=Math.min(.08,.32/(tx.length-1)),ws=tx.map(function(c){return x.measureText(c).width}),tw=ws.reduce(function(a,b){return a+b+sp},-sp),xx=W/2-tw/2,y=mix(G.hz+135*Math.max(.8,k),BY,tv),nn=E((T-3.14)/.24);
+    tx.forEach(function(c,i){var v=o3((T-1.75-i*stp)/.55),gg=Math.max(0,1-Math.abs(T-2.25-i*stp*.875)/.16);x.globalAlpha=v*mix(1,.85,tv);x.fillStyle='rgb('+Math.round(mix(255,PU[0],nn))+','+Math.round(mix(255,PU[1],nn))+','+Math.round(mix(255,PU[2],nn))+')';x.shadowColor='rgba('+co.name+',.95)';x.shadowBlur=(16+gg*24)*D*(1-nn);x.fillText(c,mix(xx,BR[i],tv),y+(1-v)*26);x.shadowBlur=0;xx+=ws[i]+sp});x.globalAlpha=1}
   setUI(UI1,function(i){return i===1?(land?.85:0):o3((T-3.3-(i>1?i-1:0)*.08)/.55)})}
 
 function score(a,out,t){
@@ -2083,7 +2087,7 @@ function score(a,out,t){
   /* ring of light */
   tone(t+1.45,1.1,440,1760,[[.45,.055],[1.1,.0001,1]],.3,.9);noise(t+1.45,.8,1800,7500,5,[[.4,.16],[.8,0]],0,.7);
   /* five letters */
-  [440,554.37,659.26,880,1108.7].forEach(function(f,k){bell(t+1.8+k*.08,f,.19,(k-2)*.25,1.8)});
+  var bn=brand.textContent.length;[440,554.37,659.26,880,1108.7,1318.5,1661.2].slice(0,bn).forEach(function(f,k){bell(t+1.8+k*Math.min(.08,.32/(bn-1)),f,.19*Math.min(1,5/bn),(k-(bn-1)/2)*.25,1.8)});
   /* the star travels home and lands */
   noise(t+2.75,1,500,2600,.9,[[.45,.36],[1,0]],0,.5);
   tone(t+3.62,.8,150,65,[[.012,.32],[.8,.0001,1]],0,.2);
