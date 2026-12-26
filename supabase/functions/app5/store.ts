@@ -11,7 +11,7 @@ const fail = (e: { message: string } | null) => { if (e) throw new Error(e.messa
 const clean = (v: any, n: number) => String(v ?? "").slice(0, n).replaceAll("\u0000", "").toWellFormed();
 
 // ---------- chat history: text only ----------
-async function wipedAt(): Promise<string | null> {
+export async function wipedAt(): Promise<string | null> {
 	const { data, error } = await sb.from("chat_messages").select("t").eq("user_id", USER).eq("role", "wipe").order("t", { ascending: false }).limit(1);
 	fail(error);
 	return data?.[0] ? new Date(data[0].t).toISOString() : null;

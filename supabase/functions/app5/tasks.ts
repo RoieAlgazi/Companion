@@ -344,6 +344,6 @@ export function tasks(h: Helpers) {
 		return l.length;
 	}
 
-	return { action, bot, list, open, get, create, done, reopen, match, pick, forToday, countDone, reminders, still, restore, isLate, today, dayName };
+	return { action, bot, list, open, get, view, create, done, reopen, match, pick, forToday, countDone, reminders, still, restore, isLate, today, dayName };
 }
 export type Tasks = ReturnType<typeof tasks>;
