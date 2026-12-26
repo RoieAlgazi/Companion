@@ -319,7 +319,7 @@ export function notify(h: Helpers) {
 		if (a.action === "get") return view((await row()).s);
 		if (a.action !== "update") return { error: "action צריך להיות get, update או test" };
 		const want: any = {};
-		for (const [k, f] of Object.entries(BOT)) if (a[k] != null) want[f] = /At$|^q/.test(f) ? String(a[k]).trim().replace(/^\d:/, "0$&") : a[k];
+		for (const [k, f] of Object.entries(BOT)) if (a[k] != null) want[f] = /At$|^q/.test(f) ? String(a[k]).trim().replace(/^\d:/, "0$&") : a[k] === "true" ? true : a[k] === "false" ? false : a[k]; // the model sometimes sends a switch as a word
 		if (!Object.keys(want).length) return { error: "לא נשלחה אף הגדרה לשינוי" };
 		// all or nothing: a value that the profile would not accept changes nothing
 		const s: any = clean(want), bad = Object.keys(BOT).filter((k) => BOT[k] in want && s[BOT[k]] !== want[BOT[k]]);

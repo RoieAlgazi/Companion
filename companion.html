@@ -582,7 +582,7 @@ body.prof-open #toast{z-index:45}
 .sChk{flex:none;width:24px;height:24px;border-radius:8px;border:2px solid var(--pu);display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff}.on>.sChk{background:var(--pu)}
 /* tasks on top of the calendar: a low card, so the calendar stays where it is */
 #tkBox{border-radius:22px;padding:2px 6px 4px 4px;margin:2px 0 10px}.tkH{display:flex;align-items:center}.tkT{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;text-align:start}.tkT b{font-size:17px;font-weight:800}.tkT small{flex:1;min-width:0;font-size:14px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tkT i{flex:none;width:9px;height:9px;margin:0 4px;border-inline-end:2.2px solid currentColor;border-bottom:2.2px solid currentColor;transform:translateY(2px) rotate(-135deg);transition:transform .2s}[dir=rtl] .tkT i{transform:translateY(2px) rotate(225deg)}.tkT[aria-expanded=false] i,[dir=rtl] .tkT[aria-expanded=false] i{transform:translateY(-2px) rotate(45deg)}
+.tkT i{flex:none;width:9px;height:9px;margin:0 4px;border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;transform:translateY(2px) rotate(225deg);transition:transform .2s}.tkT[aria-expanded=false] i{transform:translateY(-2px) rotate(45deg)}
 .tkA{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--pud)}.tkA svg{width:24px;height:24px;stroke-width:2.2}
 .tkL{max-height:min(46dvh,420px);overflow-y:auto;-webkit-overflow-scrolling:touch}.tkG{font-size:13px;font-weight:700;color:var(--mu);padding:8px 10px 0}
 .tkR{display:flex;align-items:center;transition:opacity .25s}.tkR+.tkR{border-top:1px solid rgba(var(--pr,124,92,240),.16)}.tkR.go{opacity:.5}
@@ -1859,7 +1859,7 @@ function sqGuide(box){
   step('{הכתבת מלל|Dictate Text}').t('בשורת החיפוש כותבים "הכתב" ובוחרים את הפעולה. לוחצים על החץ שלידה, וב{שפה|Language} בוחרים עברית.');
   step('{קבלת תוכן של כתובת אינטרנט|Get Contents of URL}').t('מחפשים "תוכן של כתובת". במקום המילה URL מדביקים:').c('כתובת',load('fn_url'))
     .t('לוחצים על החץ כדי לפתוח עוד אפשרויות. ב{שיטה|Method} בוחרים POST.')
-    .t('ב{כותרות|Headers} מוסיפים שורה אחת. בכל שורה יש שני צדדים: Key הוא השם, ו-Value הוא התוכן. חשוב לא להחליף ביניהם:').kv('x-orion-key',sqKey,'כאן מדביקים את המפתח, שמתחיל ב-orion_')
+    .t('ב{כותרות|Headers} מוסיפים שורה אחת. בכל שורה יש שני צדדים: Key הוא השם, ו-Value הוא התוכן. חשוב לא להחליף ביניהם:').kv('x-orion-key',sqKey,'כאן מדביקים את המפתח, שמתחיל ב-\u2066orion_\u2069')
     .t('ב{גוף בקשה|Request Body} משאירים JSON. לוחצים {הוספת שדה חדש|Add new field} ובוחרים {מלל|Text}. גם כאן Key הוא השם ו-Value הוא התוכן:').kv('text','','המשתנה Dictated Text')
     .t('את המשתנה {מלל מוכתב|Dictated Text} לא מקלידים: לוחצים על הצד של Value, ובוחרים אותו מעל המקלדת.');
   step('{מלל|Text}').t('מחפשים "מלל" ובוחרים את הפעולה שנקראת רק {מלל|Text}. בתוכה בוחרים, מעל המקלדת, את המשתנה {תוכן של כתובת אינטרנט|Contents of URL}.');

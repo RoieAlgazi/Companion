@@ -304,8 +304,8 @@ export function tasks(h: Helpers) {
 			: when === "week" ? until(h.addDays(day, 6 - weekday(day))) : when === "late" ? o.filter((t) => isLate(t, day)) : o;
 	}
 	async function read(when: any) {
-		const l = await pick(when);
-		return { count: l.length, late: l.filter((t) => isLate(t)).length, tasks: l.slice(0, 60).map(brief), ...(l.length > 60 ? { note: "אלה 60 הראשונות" } : {}) };
+		const l = await pick(when), rest = when === "done" || when === "all" ? 0 : (await open()).length - l.length;
+		return { count: l.length, ...(rest ? { other_open_tasks: rest } : {}), late: l.filter((t) => isLate(t)).length, tasks: l.slice(0, 60).map(brief), ...(l.length > 60 ? { note: "אלה 60 הראשונות" } : {}) };
 	}
 
 	// ---------- the reminders that should be sent now ----------
