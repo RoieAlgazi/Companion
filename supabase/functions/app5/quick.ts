@@ -1,10 +1,11 @@
 // Quick entry: the closed list of what may be done from outside the app, and the rules around it.
-// It adds an expense or an event, reads, and takes back the last thing it added. It can not delete, edit or change anything else.
+// It adds an expense, an event or a task, marks a task as done, reads, and takes back the last thing it did. It can not delete, edit or change anything else.
 // Nothing here knows who is asking: siri.ts is the first one that uses it. Every caller has its own `source`,
 // so the hourly limit, the repeated request and the undo of one never touch another.
 // The results are data and not sentences. Something is `added` only after it was read back from the database.
 // deno-lint-ignore-file no-explicit-any
 import { sb } from "./config.ts";
+import type { Recur, Task, Tasks } from "./tasks.ts";
 import { clip } from "./tools.ts";
 
 type Helpers = {
@@ -18,10 +19,13 @@ type Helpers = {
 	charge: () => Promise<any>; // recurring expenses that are due
 	tool: (name: string, args: any, id?: string) => Promise<any>; // the same tools as the chat
 	takeBack: (id: string) => Promise<any>; // removes one expense by its id
+	tasks: Tasks;
 };
-export type Action = { type: "expense" | "event"; id: string; ok?: boolean };
-export type Write = { type: "expense" | "event"; args: any };
-export type Added = { type: "expense"; name: string; amount: number; account?: string } | { type: "event"; title: string; start_at: string; recur: any };
+type Kind = "expense" | "event" | "task" | "tick"; // tick: an open task that was marked as done
+export type Action = { type: Kind; id: string; ok?: boolean };
+export type Write = { type: Kind; args: any }; // the args of a tick are the id and the title of the task
+export type Added = { type: "expense"; name: string; amount: number; account?: string } | { type: "event"; title: string; start_at: string; recur: any }
+	| { type: "task"; title: string; due: string | null; remind_at: string | null; recur: Recur | null } | { type: "tick"; title: string; next: string | null };
 export type Result = {
 	actions: Action[]; // to keep with the request, for the undo
 	added: Added[];
@@ -29,13 +33,13 @@ export type Result = {
 	unsure: boolean; // nobody knows about the missing ones: they may still be on their way
 	state: any; // the expenses after it, when there was an expense
 };
-export type Undone = { undone: Added } | { refused: "nothing" | "already" | "kind" | "gone"; last?: "expense" | "event" } | { failed: "still_there" | "unsure" };
+export type Undone = { undone: Added } | { refused: "nothing" | "already" | "kind" | "gone"; last?: Kind } | { failed: "still_there" | "unsure" };
 export type Claim = { state: "limit" } | { state: "again"; id: string } | { state: "new"; id: string; ask: any };
 
 // what may be read, by the names of the chat tools. Writing is only through `write`, and everything else is closed
-export const READS = ["get_calendar_events", "find_free_slots", "get_budget_summary", "get_period_summary", "check_purchase"];
-const TOOL = { expense: "add_expense", event: "create_calendar_event" } as const;
-const FIELDS = { expense: ["category", "amount", "account", "note"], event: ["title", "start_at", "end_at", "location", "icon", "color", "recurrence", "reminder_minutes"] };
+export const READS = ["get_calendar_events", "find_free_slots", "get_budget_summary", "get_period_summary", "check_purchase", "list_tasks"];
+const TOOL = { expense: "add_expense", event: "create_calendar_event", task: "add_task" } as const;
+const FIELDS = { expense: ["category", "amount", "account", "note"], event: ["title", "start_at", "end_at", "location", "icon", "color", "recurrence", "reminder_minutes"], task: ["title", "due", "remind_at", "icon", "repeat", "repeat_weekdays", "repeat_month_day"] };
 const USER = "me", UNDO_MS = 30 * 60000;
 export const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
 export function within<T>(p: PromiseLike<T>, ms: number): Promise<T> {
@@ -76,6 +80,11 @@ export function quick(h: Helpers, source: string) {
 			const n = Number(w.args.amount);
 			if (!(h.r2(n) > 0) || n >= 1e7) return "הסכום לא תקין"; // a negative one would take money out of a category, and that is an edit
 			if (!cats.some((c) => h.plain(c) === h.plain(w.args.category))) return "הקטגוריה לא קיימת"; // the exact name only: the tool itself also accepts a similar one
+		} else if (w.type === "task") {
+			if (!clip(w.args.title, 120)) return "חסר שם למשימה";
+			if (w.args.due && w.args.due < h.local(now).date || w.args.remind_at && !(h.toMs(w.args.remind_at) >= now - 60000)) return "הזמן כבר עבר";
+		} else if (w.type === "tick") {
+			if (!w.args.id) return "המשימה לא נמצאה";
 		} else {
 			const start = h.toMs(w.args.start_at);
 			if (!clip(w.args.title, 120) || isNaN(start)) return "חסר שם או זמן";
@@ -84,15 +93,15 @@ export function quick(h: Helpers, source: string) {
 	}
 	async function write(id: string, l: Write[]): Promise<Result> {
 		const cats = l.some((w) => w.type === "expense") ? categories(await within(h.state(), 5000)) : [];
-		for (const w of l) { const e = w.type in TOOL ? bad(w, cats) : "הפעולה הזאת לא זמינה מכאן"; if (e) throw new Error(e); } // all or nothing
-		const actions: Action[] = l.map((w) => ({ type: w.type, id: w.type === "event" ? crypto.randomUUID() : "q" + crypto.randomUUID().replaceAll("-", "").slice(0, 16) }));
+		for (const w of l) { const e = w.type in TOOL || w.type === "tick" ? bad(w, cats) : "הפעולה הזאת לא זמינה מכאן"; if (e) throw new Error(e); } // all or nothing
+		const actions: Action[] = l.map((w) => ({ type: w.type, id: w.type === "tick" ? w.args.id : w.type !== "expense" ? crypto.randomUUID() : "q" + crypto.randomUUID().replaceAll("-", "").slice(0, 16) }));
 		// the ids are saved first, so it is always possible to know later what was written
 		fail((await within(sb.from("quick_requests").update({ actions }).eq("id", id), 5000)).error);
 		if (cats.length) await charge();
 		let unsure = false;
 		for (let i = 0; i < l.length && !unsure; i++) {
-			const args = Object.fromEntries(FIELDS[l[i].type].filter((k) => l[i].args[k] !== undefined).map((k) => [k, l[i].args[k]]));
-			try { if ((await within(h.tool(TOOL[l[i].type], args, actions[i].id), 6000))?.error) console.error("quick write", l[i].type); }
+			const { type, args: a } = l[i], args = type === "tick" ? {} : Object.fromEntries(FIELDS[type].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+			try { if ((await within(type === "tick" ? h.tasks.done(actions[i].id) : h.tool(TOOL[type], args, actions[i].id), 6000) as any)?.error) console.error("quick write", l[i].type); }
 			catch { unsure = true; } // nobody knows if it arrived
 		}
 		return await outcome(actions, unsure, l.map((w) => clip(w.args.note || w.args.title || w.args.category, 40)));
@@ -100,21 +109,28 @@ export function quick(h: Helpers, source: string) {
 	const categories = (state: any): string[] => h.open(state, Date.now()).months[h.local(Date.now()).date.slice(0, 7)].cats.map((c: any) => c.name);
 	const expense = (e: any): Added => ({ type: "expense", name: e.name, amount: +e.amount, ...(e.acc ? { account: e.acc } : {}) });
 	const event = (e: any): Added => ({ type: "event", title: e.title, start_at: e.start_at, recur: e.recur });
+	const task = (t: Task): Added => ({ type: "task", title: t.title, due: t.due, remind_at: t.remind_at, recur: t.recur });
+	const tick = async (t: Task): Promise<Added> => ({ type: "tick", title: t.title, next: t.next_id ? (await h.tasks.get(t.next_id))?.due ?? null : null });
+	const isTask = (a: Action) => a.type === "task" || a.type === "tick";
 	// Reads back what is really there. `unsure`: something may still be on its way, so "not there" is not certain
 	async function outcome(actions: Action[], unsure: boolean, names: string[] = []): Promise<Result> {
 		const none: Result = { actions, added: [], missing: names, unsure: true, state: null };
 		if (!actions.length) return { ...none, unsure: false };
 		try {
 			const ids = actions.filter((a) => a.type === "event").map((a) => a.id);
-			const [state, evs] = await within(Promise.all([
+			const [state, evs, todo] = await within(Promise.all([
 				actions.some((a) => a.type === "expense") ? h.state() : null,
 				ids.length ? sb.from("events").select("id,title,start_at,recur").eq("user_id", USER).in("id", ids).then((r: any) => { fail(r.error); return r.data as any[]; }) : [] as any[],
+				Promise.all(actions.map(async (a) => {
+					const t = isTask(a) ? await h.tasks.get(a.id) : null;
+					return !t ? undefined : a.type === "task" ? task(t) : t.done_at ? await tick(t) : undefined; // a tick is there only when the task is marked
+				})),
 			]), 5000);
 			const log = Object.values(state?.months ?? {}).flatMap((m: any) => m.log ?? []) as any[];
-			const found = actions.map((a) => a.type === "expense" ? log.find((e) => e.id === a.id) : evs.find((e: any) => e.id === a.id));
+			const found = actions.map((a, i) => isTask(a) ? todo[i] : a.type === "expense" ? log.find((e) => e.id === a.id) : evs.find((e: any) => e.id === a.id));
 			return {
 				actions: actions.map(({ type, id }, i) => found[i] ? { type, id, ok: true } : unsure ? { type, id } : { type, id, ok: false }),
-				added: found.flatMap((x, i) => x ? [actions[i].type === "expense" ? expense(x) : event(x)] : []),
+				added: found.flatMap((x, i) => x ? [isTask(actions[i]) ? x : actions[i].type === "expense" ? expense(x) : event(x)] : []),
 				missing: names.filter((_, i) => !found[i]), unsure, state,
 			};
 		} catch (e) {
@@ -131,11 +147,23 @@ export function quick(h: Helpers, source: string) {
 		const row = (data ?? []).find((r: any) => real(r).length), a = row && real(row).at(-1);
 		if (!row || !a || Date.now() - Date.parse(row.done_at ?? row.at) > UNDO_MS) return { refused: "nothing" };
 		if (row.undone_at) return { refused: "already" };
-		if ((kind === "expense" || kind === "event") && kind !== a.type) return { refused: "kind", last: a.type };
+		if ((kind === "expense" || kind === "event" || kind === "task") && kind !== (a.type === "tick" ? "task" : a.type)) return { refused: "kind", last: a.type };
 		const claim = await within(sb.from("quick_requests").update({ undone_at: new Date().toISOString() }).eq("id", row.id).is("undone_at", null).select("id"), 5000);
 		fail(claim.error);
 		if (!claim.data?.length) return { refused: "already" };
 		try {
+			if (a.type === "task") { // one that was marked as done meanwhile stays
+				const r = await within(sb.from("tasks").delete().eq("id", a.id).eq("user_id", USER).is("done_at", null).select("*"), 6000);
+				fail(r.error);
+				return r.data?.length ? { undone: task(r.data[0] as Task) } : { refused: "gone" };
+			}
+			if (a.type === "tick") {
+				const t = await within(h.tasks.get(a.id), 4000);
+				if (!t?.done_at) return { refused: "gone" };
+				const r = await within(h.tasks.reopen(a.id), 6000);
+				if ("error" in r) throw new Error(r.error);
+				return { undone: { type: "tick", title: r.task.title, next: null } };
+			}
 			if (a.type === "event") {
 				const r = await within(sb.from("events").delete().eq("id", a.id).eq("user_id", USER).select("id,title,start_at,recur"), 6000);
 				fail(r.error);
@@ -161,6 +189,6 @@ export function quick(h: Helpers, source: string) {
 
 	const last = async () => (await within(mine().neq("actions", "[]").order("at", { ascending: false }).limit(1), 5000)).data?.[0]?.id ?? "";
 
-	return { last, begin, finish, request, read, charge, state: h.state, categories, today, write, outcome, undo, changed };
+	return { tasks: h.tasks, last, begin, finish, request, read, charge, state: h.state, categories, today, write, outcome, undo, changed };
 }
 export type Quick = ReturnType<typeof quick>;

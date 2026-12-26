@@ -66,7 +66,7 @@ html,body{touch-action:pan-y}
 #greet{position:relative;top:var(--gy,0px)}#greet p{position:relative}#greet p.sum .hi{visibility:hidden}
 #sum{position:absolute;top:0;left:50%;width:min(92vw,440px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;line-height:1.35;color:var(--ink);animation:sumIn .3s ease both}
 #sum button{position:relative;display:flex;max-width:100%;white-space:pre;font-weight:500}#sum b{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis}#sum span{flex:none}
-#sum button::after{content:'';position:absolute;inset:0 -14px}#sum .sE::after{top:-9px}#sum .sM::after{bottom:-9px}#greet p.one .sM{display:none}
+#sum button::after{content:'';position:absolute;inset:0 -14px}#sum .sE::after{top:-9px}#sum button:last-child::after{bottom:-9px}#greet p.one .sM{display:none}
 html[data-bg=neptune] #sum button,html[data-bg=dune] #sum button,html[data-bg=desert][data-th=dark] #sum button{text-shadow:0 0 3px rgba(6,18,52,.5),0 1px 10px rgba(6,18,52,.6)}
 @keyframes sumIn{from{opacity:0}}@media(prefers-reduced-motion:reduce){#sum{animation:none}}
 body.chatting #greet{display:none}
@@ -568,6 +568,8 @@ body.prof-open #toast{z-index:45}
 .sqK{padding:12px;margin:8px 0;border-radius:16px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.1)}.sqK code,.sqC code{display:block;font:600 14px/1.45 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.sqK code{margin-top:6px}
 .sqG{margin:10px 0 4px;padding:0;list-style:none;counter-reset:sq}.sqG li{position:relative;padding:12px 0}.sqG li+li{border-top:1px solid rgba(var(--pr,124,92,240),.18)}ol.sqG li{counter-increment:sq;padding-inline-start:36px}ol.sqG li::before{content:counter(sq);position:absolute;inset-inline-start:0;top:11px;width:25px;height:25px;border-radius:50%;background:var(--pu);color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center}html[data-pal=dune] ol.sqG li::before,html[data-pal=system] ol.sqG li::before,html[data-pal=neptune] ol.sqG li::before,html[data-pal][data-th=dark] ol.sqG li::before{color:#1b1830}
 .sqH{font-weight:700}.sqH .sqEn{font-weight:500}.sqT{font-size:15px;line-height:1.55;margin-top:5px}.sqEn{font-size:.88em;color:var(--mu);white-space:nowrap}.sqC{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 12px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12)}.sqC>span{flex:1;min-width:0}.sqC small{display:block;font-size:12px;color:var(--mu)}.sqC code[dir=ltr]{text-align:left}.sqC code.no{font:500 14px/1.4 inherit;color:var(--mu);user-select:auto}.sqC button{flex:none;min-width:82px;min-height:40px;padding:6px 10px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.45);font-size:14px;font-weight:700}
+.sqKV{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin-top:8px;direction:ltr}.sqKV>div{min-width:0;display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12);text-align:left}.sqKV small{font-size:13px;color:var(--mu)}.sqKV small b{color:var(--ink);font-size:15px}.sqKV code{flex:1;font:600 14px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.sqKV code.he{font-family:inherit;direction:rtl}.sqKV button{min-height:40px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.45);font-size:14px;font-weight:700}
+.sqIf{display:flex;flex-wrap:wrap;gap:7px;align-items:center;direction:ltr;margin-top:8px;padding:10px 12px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12);font-weight:600}.sqIf span{padding:3px 9px;border-radius:9px;background:rgba(var(--pr,124,92,240),.2)}.sqIf s{opacity:.6}.sqIf b{padding:3px 9px;border-radius:9px;border:2px solid var(--pu)}
 .sChip{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(var(--pr,124,92,240),.18);color:var(--ink);font-size:13px;font-weight:700}
 .sHero{display:block;font-size:34px;font-weight:800;line-height:1.15;margin:2px 0}.sLab{font-size:14px;color:var(--mu);line-height:1.45}
 .sTri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 4px;padding-top:10px;border-top:1px solid rgba(var(--pr,124,92,240),.22)}.sTri span{display:block;font-size:13px;color:var(--mu)}.sTri b{font-size:17px;white-space:nowrap}
@@ -578,6 +580,17 @@ body.prof-open #toast{z-index:45}
 .sNm{display:flex;justify-content:space-between;gap:10px}.sNm>span{min-width:0}.sNm>b{flex:none;white-space:nowrap}
 .sSub{font-size:13px;font-weight:700;color:var(--mu);margin:10px 0 2px}.sBtn{width:100%;text-align:start}
 .sChk{flex:none;width:24px;height:24px;border-radius:8px;border:2px solid var(--pu);display:grid;place-items:center;font-size:15px;font-weight:800;color:#fff}.on>.sChk{background:var(--pu)}
+/* tasks on top of the calendar: a low card, so the calendar stays where it is */
+#tkBox{border-radius:22px;padding:2px 6px 4px 4px;margin:2px 0 10px}.tkH{display:flex;align-items:center}.tkT{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;text-align:start}.tkT b{font-size:17px;font-weight:800}.tkT small{flex:1;min-width:0;font-size:14px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tkT i{flex:none;width:9px;height:9px;margin:0 4px;border-right:2.2px solid currentColor;border-bottom:2.2px solid currentColor;transform:translateY(2px) rotate(225deg);transition:transform .2s}.tkT[aria-expanded=false] i{transform:translateY(-2px) rotate(45deg)}
+.tkA{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--pud)}.tkA svg{width:24px;height:24px;stroke-width:2.2}
+.tkL{max-height:min(46dvh,420px);overflow-y:auto;-webkit-overflow-scrolling:touch}.tkG{font-size:13px;font-weight:700;color:var(--mu);padding:8px 10px 0}
+.tkR{display:flex;align-items:center;transition:opacity .25s}.tkR+.tkR{border-top:1px solid rgba(var(--pr,124,92,240),.16)}.tkR.go{opacity:.5}
+.tkC{flex:none;width:44px;height:46px;display:grid;place-items:center}.tkC i{width:24px;height:24px;border-radius:50%;border:2px solid var(--pud);display:grid;place-items:center;font:800 14px/1 Heebo,sans-serif;color:transparent}.go .tkC i{background:var(--pu);border-color:var(--pu);color:#fff}
+.tkN{flex:1;min-width:0;min-height:46px;padding:4px 2px 4px 8px;text-align:start;line-height:1.3}.tkN b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:calc(1em*var(--tz,1))}.tkN small{display:block;font-size:13px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tkL .tkN b{white-space:normal;overflow-wrap:anywhere}
+.tkF{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px}.tkF button{min-height:38px;padding:0 10px;font-size:14px;font-weight:700;color:var(--pud)}.tkF span{padding:0 10px;font-size:14px;color:var(--mu)}
+.tkB{padding:8px 14px 10px;font-size:14px;color:var(--mu)}#tkDlg .ps button,#tkDlg .tkQ button{min-width:0;min-height:44px}#tkDlg .ps{flex-wrap:nowrap}#tkDlg .tkW button{padding:10px 0;flex:1}#tkDlg .ph{margin:6px 0 0}#tkDlg{max-height:92dvh;overflow-y:auto}
+#undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom,0px));z-index:31;display:flex;align-items:center;gap:6px;width:max-content;max-width:92vw;padding:4px 16px 4px 6px;border-radius:18px;background:rgba(23,20,58,.95);color:#fff;font-size:15px;box-shadow:0 10px 30px -10px rgba(0,0,0,.6)}#undo[hidden]{display:none}#undo span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#undo button{flex:none;min-height:44px;padding:0 14px;font-weight:800;color:#cfc2ff}
 #introC{position:fixed;inset:0;width:100%;height:100%;z-index:90;touch-action:none}
 html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-index:89}
 </style>
@@ -634,6 +647,7 @@ html.pre body::after{content:'';position:fixed;inset:0;background:#080618;z-inde
     <button class="round glass" id="addEv" data-i="plus" aria-label="הוסף אירוע"></button>
   </div>
   <div class="cal-scroll">
+    <div id="tkBox" class="glass" hidden></div>
     <div class="range"><button class="round glass" id="prev" data-i="r" aria-label="הקודם"></button><h2 id="rt"></h2><button class="round glass" id="next" data-i="l" aria-label="הבא"></button></div>
     <div id="calBody"></div>
   </div>
@@ -730,38 +744,39 @@ async function api(body){
   var res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-app-secret':secret},body:JSON.stringify(Object.assign({tz:Intl.DateTimeFormat().resolvedOptions().timeZone,profile:{name:P.name,tone:P.tone,length:P.len,custom:P.custom,bot:botName()}},body))});
   var data=await res.json();
   if(!res.ok||data.error) throw new Error(res.status===401?'הסיסמה שגויה.':String(data.error||res.status));
-  if(/^(event_save|event_delete|state_set|import_all|backup_restore)$/.test(body.action)) homeSum.refresh();
+  if(/^(event_save|event_delete|task_save|task_done|task_reopen|task_delete|state_set|import_all|backup_restore)$/.test(body.action)) homeSum.refresh();
   return data;
 }
 /* ---- home summary: the next event and the money for today. The numbers come ready from the server */
 var homeSum=(function(){
-  var TZ='Asia/Jerusalem',KEY='home_sum',sent=0,got=0,tmr=null,shown='';
+  var TZ='Asia/Jerusalem',KEY='home_sum',sent=0,got=0,tmr=null,shown='',three=false; /* three: there is a line for the tasks */
   function day(t){return new Date(t).toLocaleDateString('en-CA',{timeZone:TZ})}
   function cached(){try{var d=JSON.parse(load(KEY)||'null');return d&&d.day===day(Date.now())&&d.money&&Array.isArray(d.events)?d:null}catch(e){return null}}
   function next(d){var n=Date.now();return d.events.filter(function(e){return e.all_day||Date.parse(e.start_at)>n})[0]}
   function lines(d){var e=next(d),m=d.money,c=m.amount.toLocaleString('he-IL')+' '+(P.cur||'₪'),w=e&&(e.date===d.day?'היום':'מחר');
     if(e&&!e.all_day)w+=' '+new Date(e.start_at).toLocaleTimeString('he-IL',{timeZone:TZ,hour:'2-digit',minute:'2-digit',hour12:P.h24===false});
-    return [e?w+' · ':'אין אירועים היום ומחר',e?e.title:'',m.kind==='over'?'החודש עברת את התקציב ב-'+c:m.kind==='spent'?'הוצאת '+c+' החודש':(m.amount===1?'נשאר':'נשארו')+' לך '+c+' להיום']}
-  function open(t){return function(){if(t==='cal'){var d=cached(),e=d&&next(d);anchor=e?new Date(e.date+'T12:00:00'):new Date();dirty.cal=true}navTo(t)}}
+    return [e?w+' · ':'אין אירועים היום ומחר',e?e.title:'',m.kind==='over'?'החודש עברת את התקציב ב-'+c:m.kind==='spent'?'הוצאת '+c+' החודש':(m.amount===1?'נשאר':'נשארו')+' לך '+c+' להיום',todo(d.tasks)]}
+  function todo(t){if(!t||!(t.today||t.late))return '';var n=t.today,m=t.late;return n?(n===1?'משימה אחת להיום':n+' משימות להיום')+(m?', ועוד '+m+' באיחור':''):m===1?'משימה אחת באיחור':m+' משימות באיחור'}
+  function open(t){return function(){if(t==='task'){tkOpen();return}if(t==='cal'){var d=cached(),e=d&&next(d);anchor=e?new Date(e.date+'T12:00:00'):new Date();dirty.cal=true}navTo(t)}}
   function row(c,a,b,t){var r=el('button',c),x;r.type='button';r.appendChild(el('span','',a));if(b){x=el('b','',b);x.dir='auto';r.appendChild(x)}r.onclick=open(t);return r}
   /* room for two lines, by the screen and the settings only, never by what was loaded */
   function size(){return Math.min(18*({s:.92,m:1,l:1.15}[P.tsize]||1),innerWidth*.051)}
   function place(){var g=$('greet'),p=g.lastElementChild,h=$('hero'),up=0,one=false,s=$('sum');if(s)s.style.fontSize=size()+'px';
     if(!h.offsetHeight||!g.offsetHeight)return;
     if(P.digest!==false){var max=document.querySelector('.stage').offsetHeight*.36,st=parseFloat(g.style.getPropertyValue('--gy'))||0;
-      up=Math.max(0,Math.ceil(g.offsetTop-st+p.offsetTop+size()*2.7+10-h.offsetTop-h.offsetHeight));if(up>max){one=true;up=0}}
+      up=Math.max(0,Math.ceil(g.offsetTop-st+p.offsetTop+size()*(three?4.05:2.7)+10-h.offsetTop-h.offsetHeight));if(up>max){one=true;up=0}}
     g.style.setProperty('--gy',-up+'px');p.classList.toggle('one',one)}
-  function draw(){place();
-    var p=document.querySelector('#greet p'),old=$('sum'),d=P.digest!==false&&!(P.pin&&document.hidden)&&!$('lock').classList.contains('on')&&load('fn_url')&&load('fn_secret')?cached():null,L=d&&lines(d),k=L?L.join('\n'):'';
+  function draw(){
+    var p=document.querySelector('#greet p'),old=$('sum'),d=P.digest!==false&&!(P.pin&&document.hidden)&&!$('lock').classList.contains('on')&&load('fn_url')&&load('fn_secret')?cached():null,L=d&&lines(d),k=L?L.join('\n'):'';three=!!(L&&L[3]);place();
     clearTimeout(tmr);
     if(d){var e=next(d),n=Date.now(),w=36e5;if(e&&!e.all_day)w=Math.min(w,Date.parse(e.start_at)-n);tmr=setTimeout(tick,Math.max(500,Math.min(w,6e4-n%6e4)+50))}
     if(k===shown)return;shown=k;
     if(!d){if(old)old.remove();p.classList.remove('sum');return}
-    var s=el('span','');s.id='sum';s.style.fontSize=size()+'px';if(old)s.style.animation='none';s.appendChild(row('sE',L[0],L[1],'cal'));s.appendChild(row('sM',L[2],'','exp'));
+    var s=el('span','');s.id='sum';s.style.fontSize=size()+'px';if(old)s.style.animation='none';s.appendChild(row('sE',L[0],L[1],'cal'));s.appendChild(row('sM',L[2],'','exp'));if(L[3])s.appendChild(row('sT',L[3],'','task'));
     if(old)old.replaceWith(s);else p.appendChild(s);p.classList.add('sum')}
   function tick(){draw();if(!cached())refresh()}
   async function refresh(){draw();if(P.digest===false||document.hidden||!load('fn_url')||!load('fn_secret'))return;var my=++sent;
-    try{var d=await api({action:'home_summary'});if(my<got||!d.day||!d.money||!d.events)return;got=my;store(KEY,JSON.stringify({day:d.day,events:d.events,money:d.money}))}catch(e){}
+    try{var d=await api({action:'home_summary'});if(my<got||!d.day||!d.money||!d.events)return;got=my;store(KEY,JSON.stringify({day:d.day,events:d.events,money:d.money,tasks:d.tasks}))}catch(e){}
     draw()}
   if(window.ResizeObserver)new ResizeObserver(place).observe($('hero'));place();
   document.addEventListener('visibilitychange',function(){if(document.hidden)draw();else setTimeout(refresh,0)});
@@ -1130,6 +1145,7 @@ function title(){var r=rng(),L='he-IL';
   var e=addD(r[1],-1);
   return r[0].getMonth()===e.getMonth()?r[0].getDate()+' – '+e.getDate()+' ב'+e.toLocaleDateString(L,{month:'long'}):r[0].toLocaleDateString(L,{day:'numeric',month:'short'})+' – '+e.toLocaleDateString(L,{day:'numeric',month:'short'})}
 async function loadCal(){
+  if(dirty.cal||!tk)tkLoad();
   var r=rng();$('rt').textContent=title();
   try{var d=await api({action:'list',kind:'events',from:r[0].toISOString(),to:r[1].toISOString()});evs=d.events||[];dirty.cal=false;drawCal()}
   catch(e){$('calBody').textContent='';$('calBody').appendChild(el('div','none','שגיאה: '+e.message))}
@@ -1163,6 +1179,83 @@ function shift(n){var a=anchor;anchor=mode2==='month'?new Date(a.getFullYear(),a
 $('prev').onclick=function(){shift(-1)};$('next').onclick=function(){shift(1)};
 $('today').onclick=function(){anchor=new Date();loadCal()};
 function updToday(){var r=rng(),n=new Date();$('today').disabled=(n>=r[0]&&n<r[1])}
+
+/* tasks: the list on top of the calendar. The server sorts them and decides what is late. A day is a day in Israel, like on the server */
+var tk=null,tkMsg='',tkAll=false,tkSeq=0,tkGo={},tkUT=null,IL='Asia/Jerusalem';
+function ilDay(t){return new Date(t).toLocaleDateString('en-CA',{timeZone:IL})}
+function ilTime(t){return new Date(t).toLocaleTimeString('en-GB',{timeZone:IL,hour:'2-digit',minute:'2-digit'})}
+function dOf(s){return new Date(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10),12)}
+function dAdd(s,n){return ymd(addD(dOf(s),n))}
+function tkDay(d){var n=Math.round((dOf(d)-dOf(tk.today))/864e5);if(n>=-1&&n<=1)return ['אתמול','היום','מחר'][n+1];if(n>1&&n<7)return 'יום '+DAYS[dOf(d).getDay()];
+  return dOf(d).toLocaleDateString('he-IL',{day:'numeric',month:'long',year:d.slice(0,4)===tk.today.slice(0,4)?undefined:'numeric'})}
+function tkHour(t){return new Date(t).toLocaleTimeString('he-IL',{timeZone:IL,hour:'2-digit',minute:'2-digit',hour12:P.h24===false})}
+function tkRep(r){return !r?'':r.unit==='day'||r.unit==='week'&&r.weekdays.length===7?'כל יום':r.unit==='month'?'כל חודש':r.weekdays.length===1?'כל שבוע':'כל '+r.weekdays.map(function(n){return DAYS[n]}).join(', ')}
+function tkSet(r){if(!Array.isArray(r.open))throw new Error('השרת עוד לא תומך במשימות');tk=r;tkMsg='';tkDraw()}
+async function tkLoad(){if(!load('fn_url')||!load('fn_secret'))return;var my=++tkSeq;try{var r=await api({action:'task_list'});if(my===tkSeq)tkSet(r)}catch(e){if(my===tkSeq&&!tk){tkMsg='לא הצלחתי לטעון את המשימות: '+e.message;tkDraw()}}}
+/* a change. A list that was asked for before it must not cover it */
+async function tkSend(b){tkSeq++;var r=await api(b);tkSeq++;tkSet(r);return r}
+function tkRow(t){var r=el('div','tkR'+(tkGo[t.id]?' go':'')),c=el('button','tkC'),n=el('button','tkN'),x=el('b','',(t.icon?t.icon+' ':'')+t.title),w=[];
+  c.type=n.type='button';c.setAttribute('aria-label','סימון כבוצע: '+t.title);c.appendChild(el('i','','✓'));c.onclick=function(){tkTick(t)};x.dir='auto';x.style.textAlign='right';n.appendChild(x);
+  var s=el('small');if(t.late)s.appendChild(el('span','ovr','באיחור'));if(t.due)w.push(tkDay(t.due));if(t.remind_at)w.push('⏰ '+(t.due&&ilDay(t.remind_at)!==t.due?tkDay(ilDay(t.remind_at))+' ':'')+tkHour(t.remind_at));if(t.recur)w.push('↻ '+tkRep(t.recur));
+  if(w.length){s.appendChild(document.createTextNode((t.late?' · ':'')+w.join(' · ')));n.appendChild(s)}
+  n.onclick=function(){tkEdit(t)};r.appendChild(c);r.appendChild(n);return r}
+function tkDraw(){var box=$('tkBox'),keep=box.querySelector('.tkL'),y=keep?keep.scrollTop:0;box.textContent='';box.hidden=!tk&&!tkMsg;if(box.hidden)return;
+  if(!tk){box.appendChild(el('div','tkB',tkMsg));return}
+  var L=tk.open,fold=load('tk_fold')==='1',lim=innerHeight<700?2:3,late=L.filter(function(t){return t.late}).length,now=L.filter(function(t){return t.due===tk.today}).length,sum=[late?late+' באיחור':'',now?now+' להיום':''].filter(Boolean).join(' · ')||(L.length?(L.length===1?'אחת פתוחה':L.length+' פתוחות'):'');
+  if(L.length<=lim)tkAll=false;
+  var h=el('div','tkH'),t=el('button','tkT'),a=el('button','tkA');t.type=a.type='button';t.appendChild(el('b','','משימות'));t.appendChild(el('small','',sum));t.appendChild(el('i'));t.setAttribute('aria-expanded',!fold);t.onclick=function(){store('tk_fold',fold?'':'1');tkAll=false;tkDraw()};
+  a.innerHTML=svgI(I.plus);a.setAttribute('aria-label','הוספת משימה');a.onclick=function(){tkEdit(null)};h.appendChild(t);h.appendChild(a);box.appendChild(h);if(fold)return;
+  if(!tkAll)L.slice(0,lim).forEach(function(x){box.appendChild(tkRow(x))});
+  else{var l=el('div','tkL');[['באיחור',function(x){return x.late}],['היום',function(x){return x.due===tk.today}],['בהמשך',function(x){return x.due>tk.today}],['בלי תאריך',function(x){return !x.due}]].forEach(function(g){var m=L.filter(g[1]);if(!m.length)return;l.appendChild(el('div','tkG',g[0]));m.forEach(function(x){l.appendChild(tkRow(x))})});box.appendChild(l);l.scrollTop=y}
+  var f=el('div','tkF');if(L.length>lim){var m=el('button','',tkAll?'הצג פחות':L.length-lim===1?'עוד משימה אחת':'עוד '+(L.length-lim)+' משימות');m.type='button';m.setAttribute('aria-expanded',tkAll);m.onclick=function(){tkAll=!tkAll;tkDraw()};f.appendChild(m)}else f.appendChild(el('span','',L.length?'':'אין משימות פתוחות'));
+  var d=el('button','','בוצעו');d.type='button';d.onclick=tkDone;f.appendChild(d);if(L.length>lim||!L.length||tk.done.length)box.appendChild(f)}
+function undoBar(msg,fn){var u=$('undo');if(!u){u=el('div','');u.id='undo';u.setAttribute('role','status');document.body.appendChild(u)}u.textContent='';u.appendChild(el('span','',msg));var b=el('button','','ביטול');b.type='button';b.onclick=function(){u.hidden=true;fn()};u.appendChild(b);u.hidden=false;clearTimeout(tkUT);tkUT=setTimeout(function(){u.hidden=true},7000)}
+async function tkBack(t){try{await tkSend({action:'task_reopen',id:t.id});toast('המשימה חזרה לרשימה')}catch(e){toast('לא הוחזרה: '+e.message)}}
+async function tkTick(t){if(tkGo[t.id])return;tkGo[t.id]=1;tkDraw();
+  try{var r=await api({action:'task_done',id:t.id});tkSeq++;delete tkGo[t.id];tkSet(r);undoBar(r.next?'✓ סומן. הפעם הבאה: '+tkDay(r.next.due):'✓ סומן כבוצע',function(){tkBack(t)})}
+  catch(e){delete tkGo[t.id];tkDraw();toast('לא סומן: '+e.message);tkLoad()}}
+function tkDone(){var d=dlg('tkOld'),box=el('div'),row=el('div','row'),x=el('button','primary','סגור');box.style.cssText='max-height:58dvh;overflow:auto';x.type='button';x.onclick=function(){d.close()};d.appendChild(el('h2','','בוצעו'));d.appendChild(el('div','ph','30 הימים האחרונים.'));d.appendChild(box);row.appendChild(x);d.appendChild(row);
+  (function draw(){box.textContent='';if(!tk.done.length){box.appendChild(el('p','hEmpty','עדיין לא סומנו משימות.'));return}
+    tk.done.forEach(function(t){var r=el('div','sR'),s=el('span'),n=el('span','',(t.icon?t.icon+' ':'')+t.title),b=el('button','sX','החזר');n.dir='auto';n.style.cssText='display:block;text-align:right';s.appendChild(n);s.appendChild(el('small','','בוצעה '+tkDay(ilDay(t.done_at))+' ב-'+tkHour(t.done_at)+(t.recur?' · ↻ '+tkRep(t.recur):'')));b.type='button';b.setAttribute('aria-label','החזרה לרשימה: '+t.title);
+      b.onclick=async function(){b.disabled=true;await tkBack(t);draw()};r.appendChild(s);r.appendChild(b);box.appendChild(r)})})();
+  d.showModal()}
+/* add and edit */
+function tkEdit(x){var d=dlg('tkDlg'),today=tk?tk.today:ilDay(Date.now()),row=el('div','row'),err=el('div','err'),due=x&&x.due||'',rem=x&&x.remind_at?{d:ilDay(x.remind_at),t:ilTime(x.remind_at)}:null,rep=x&&x.recur?x.recur.unit:'',wd=x&&x.recur&&x.recur.weekdays?x.recur.weekdays.slice():[];
+  function fld(label,e,id,to){var l=el('label','',label);e.id=id;l.htmlFor=id;(to||d).appendChild(l);(to||d).appendChild(e);return e}
+  function inp(type,val){var e=el('input',type==='text'?'':'ltr');e.type=type;e.value=val||'';e.autocomplete='off';if(type==='text')e.dir='auto';return e}
+  function seg(cls,opts,get,set){var g=el('div','ps '+cls);opts.forEach(function(o){var b=el('button','',o[1]);b.type='button';if(o[2])b.setAttribute('aria-label',o[2]);b.onclick=function(){set(o[0]);draw()};b._v=o[0];g.appendChild(b)});g._d=function(){[].forEach.call(g.children,function(b){var on=get(b._v);b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})};return g}
+  d.appendChild(el('h2','',x?'עריכת משימה':'משימה חדשה'));
+  var nm=fld('מה צריך לעשות?',inp('text',x&&x.title),'tkName');nm.maxLength=200;nm.placeholder='למשל: להתקשר למוסך';
+  var di=fld('תאריך יעד (לא חובה)',inp('date',due),'tkDue'),qk=seg('tkQ',[[today,'היום'],[dAdd(today,1),'מחר'],['','בלי תאריך']],function(v){return v===due},setDue);qk.style.marginTop='8px';d.appendChild(qk);
+  function setDue(v){if(rem&&(rem.d===due||!due))rem.d=v||rem.d;if(!v)rep='';if(rep==='week'&&wd.length===1&&v)wd=[dOf(v).getDay()];due=v}
+  di.onchange=function(){setDue(di.value);draw()};
+  /* reminder */
+  var rr=el('div','pt'),rb=el('button','sw2'),rx=el('div','two'),r1=el('div'),r2=el('div'),rh=el('div','ph');rr.style.marginTop='6px';rr.appendChild(el('span','','תזכורת בשעה מסוימת'));rb.type='button';rb.setAttribute('role','switch');rb.setAttribute('aria-label','תזכורת בשעה מסוימת');rr.appendChild(rb);d.appendChild(rr);
+  var rd=fld('יום',inp('date'),'tkRd',r1),rt=fld('שעה',inp('time'),'tkRt',r2);rx.appendChild(r1);rx.appendChild(r2);d.appendChild(rx);d.appendChild(rh);
+  rb.onclick=function(){if(rem)rem=null;else{var now=ilTime(Date.now()),h=+now.slice(0,2)+1,dd=due&&due>=today?due:today;if(dd===today&&h>23)dd=dAdd(today,1);rem={d:dd,t:dd===today?pad(h)+':00':'09:00'};if(!due)due=dd}draw()};
+  rd.onchange=function(){rem.d=rd.value;draw()};rt.onchange=function(){rem.t=rt.value;draw()};
+  /* repeating */
+  d.appendChild(el('label','','חזרה'));var rs=seg('',[['','בלי'],['day','כל יום'],['week','כל שבוע'],['month','כל חודש']],function(v){return v===rep},function(v){rep=v;if(v&&!due)setDue(today);if(v==='week'&&!wd.length)wd=[dOf(due).getDay()]});d.appendChild(rs);
+  var wk=[];for(var i=0;i<7;i++){var q=(i+WS())%7;wk.push([q,'אבגדהוש'[q],DAYS[q]])}
+  var ws=seg('tkW',wk,function(v){return wd.indexOf(v)>=0},function(v){var k=wd.indexOf(v);if(k<0)wd.push(v);else if(wd.length>1)wd.splice(k,1);wd.sort()}),ph=el('div','ph');ws.style.marginTop='8px';d.appendChild(ws);d.appendChild(ph);
+  var ic=fld("אימוג'י (לא חובה)",inp('text',x&&x.icon),'tkIcon');ic.maxLength=16;ic.dir='rtl';ic.placeholder='✅';var nt=el('textarea','f');nt.rows=2;nt.dir='auto';nt.maxLength=2000;nt.value=x&&x.notes||'';fld('הערה (לא חובה)',nt,'tkNote');
+  function mday(){return x&&x.recur&&x.recur.unit==='month'&&due===x.due?x.recur.day:+due.slice(8)}
+  function draw(){di.value=due;qk._d();rs._d();ws._d();rb.classList.toggle('on',!!rem);rb.setAttribute('aria-checked',!!rem);rx.hidden=!rem;if(rem){rd.value=rem.d;rt.value=rem.t}
+    rh.textContent=rem&&!load('push_on')?'כדי לקבל תזכורות צריך להפעיל התראות בפרופיל.':rem&&quietT(rem.t)?'התזכורת תישלח גם בשעות השקט.':'';rh.hidden=!rh.textContent;ws.hidden=rep!=='week';
+    ph.textContent=!rep?'':rep==='month'&&mday()>28?'בכל חודש ב-'+mday()+'. בחודש קצר יותר: ביום האחרון שלו.':rep==='week'&&wd.indexOf(dOf(due).getDay())<0?'הפעם הראשונה תהיה ביום הקרוב מבין הימים שבחרת.':'הפעם הבאה תופיע אחרי שתסמן ✓.';ph.hidden=!ph.textContent}
+  err.setAttribute('role','alert');err.style.cssText='min-height:20px;margin-top:8px';d.appendChild(err);draw();
+  if(x){var del=el('button','danger','מחק'),arm=false;del.type='button';del.onclick=async function(){if(!arm){arm=true;del.classList.add('arm');del.textContent='לחץ שוב למחיקה';if(x.recur)err.textContent='המשימה חוזרת, וגם הפעמים הבאות יימחקו.';return}del.disabled=true;try{await tkSend({action:'task_delete',id:x.id,confirmed:true});d.close();toast('המשימה נמחקה')}catch(e){err.textContent='שגיאה: '+e.message}del.disabled=false};row.appendChild(del)}
+  var no=el('button','','ביטול'),ok=el('button','primary','שמור');no.type=ok.type='button';no.onclick=function(){d.close()};
+  ok.onclick=async function(){var v=nm.value.trim();if(!v){err.textContent='כתוב מה צריך לעשות.';return}if(rem&&(!rem.d||!rem.t)){err.textContent='בחר יום ושעה לתזכורת.';return}
+    var o={title:v,due:due||null,notes:nt.value.trim()||null,icon:ic.value.trim()||null,remind_at:rem?rem.d+'T'+rem.t+':00':null,recur:rep==='week'?{unit:'week',weekdays:wd}:rep==='month'?{unit:'month',day:mday()}:rep?{unit:rep}:null};if(x)o.id=x.id;
+    ok.disabled=true;err.textContent='';try{await tkSend({action:'task_save',task:o});d.close();toast(x?'המשימה עודכנה':'המשימה נוספה')}catch(e){err.textContent='לא נשמר: '+e.message}ok.disabled=false};
+  row.appendChild(no);row.appendChild(ok);d.appendChild(row);d.showModal();if(x)nm.blur();else nm.focus()}
+function quietT(t){var a=(load('push_q')||'23:00-07:00').split('-');return a[0]<=a[1]?t>=a[0]&&t<a[1]:t>=a[0]||t<a[1]}
+/* from a notification or from the home screen */
+async function tkOpen(id){store('tk_fold','');dirty.cal=false;anchor=new Date();navTo('cal');document.querySelector('.cal-scroll').scrollTop=0;loadCal();await tkLoad();tkDraw();if(!id||!tk||document.querySelector('dialog[open]'))return;
+  var t=tk.open.filter(function(x){return x.id===id})[0];if(t)tkEdit(t);else toast(tk.done.some(function(x){return x.id===id})?'המשימה כבר סומנה כבוצעה':'המשימה כבר לא ברשימה')}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&tk)tkLoad()});
+window.addEventListener('online',function(){tkLoad()});
 
 /* reminder of an event: null = the default from the profile, -1 = none, otherwise minutes before */
 var LEADS=[0,5,10,15,30,60,120,1440],remF=null;
@@ -1430,7 +1523,7 @@ function build(){
 
   c=card('התראות');var nb=mk('div');nb.id='ntBox';c.appendChild(nb);ntDraw();ntLoad();
 
-  c=card('רישום מהיר ו-Siri');c.id='sqCard';hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "אימון מחר בשש בערב", "כמה נשאר לי היום?".');
+  c=card('רישום מהיר ו-Siri');c.id='sqCard';hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "אימון מחר בשש בערב", "תזכיר לי לקנות חלב", "מה המשימות שלי להיום?".');
   var qb=mk('div');qb.id='sqBox';c.appendChild(qb);sqDraw();sqLoad();
 
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
@@ -1480,7 +1573,7 @@ tog(c,'sound','סאונד באנימציה');
   btn(c,'☁️ גבה עכשיו',bkNow);
   btn(c,'↩️ שחזור מגיבוי',bkOpen);
   btn(c,'🧠 מה הבוט זוכר עליי',openMem);
-  btn(c,'⬇️ ייצוא גיבוי (אירועים, הוצאות, זיכרונות)',doExport);
+  btn(c,'⬇️ ייצוא גיבוי (אירועים, משימות, הוצאות, זיכרונות)',doExport);
   btn(c,'⬆️ ייבוא גיבוי',function(){$('impFile').value='';$('impFile').click()});
   var lk=btn(c,P.pin?'🔒 קוד נעילה פעיל (לחץ להסרה)':'🔒 הגדר קוד נעילה',function(){if(P.pin){P.pin='';saveP();build();toast('קוד הנעילה הוסר')}else{$('pin1').value='';$('pin2').value='';$('pinErr').textContent='';$('pinDlg').showModal()}});
   hint(c,'הנעילה נועלת את המסך במכשיר הזה בלבד. היא לא מחליפה את סיסמת השרת.');
@@ -1610,6 +1703,7 @@ function sumWeek(r){var c=sumTop(r),p=r.pace,m=new Date(2026,+p.month.slice(5)-1
   c=card('הקצב לתקציב של '+m);var t=mk('div','',p.kind==='none'?'אין משכורת לחודש הזה, אז אין תקציב להשוות אליו.':p.kind==='over'?'⚠ מעל התקציב החודשי ב-'+sumY(p.amount):p.kind==='fast'?'⚠ הקצב קצת מהיר':p.days?'✓ הקצב מתאים לתקציב':'✓ החודש נגמר בתוך התקציב');
   t.style.fontWeight='700';if(p.kind==='over'||p.kind==='fast')t.className='ovr';c.appendChild(t);
   hint(c,p.kind==='none'?'הוצאות החודש: '+sumY(p.spent)+'.':p.kind==='over'?'אחרי חיסכון והוצאות קבועות.':p.days?(p.days===1?'נשארו '+sumY(p.per_day)+' ליום האחרון של החודש.':'נשארו בערך '+sumY(p.per_day)+' ליום, ל-'+p.days+' הימים שנשארו.')+' בתכנון: '+sumY(p.planned_per_day)+' ליום.':'נשארו '+sumY(p.left)+'.');
+  if(r.tasks_done){c=card('משימות');c.appendChild(mk('div','','✓ '+(r.tasks_done===1?'בוצעה משימה אחת':'בוצעו '+r.tasks_done+' משימות')+(r.so_far?' עד עכשיו.':'.'))).style.padding='2px 0 6px'}
   sumCal(r,true)}
 function sumMonth(r){var c=sumTop(r),neg=r.left!==null&&r.left<0,f,l;
   /* 1. the bottom line */
@@ -1666,7 +1760,7 @@ function ntWhy(){
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))return IOS?['האייפון עדיין לא מאפשר התראות לאפליקציה.','1. צריך iOS 16.4 ומעלה: הגדרות, כללי, עדכון תוכנה.','2. אם האייפון מעודכן, צריך להוסיף את Orion שוב למסך הבית. קודם לוחצים כאן בפרופיל על "גבה עכשיו". לא מוחקים את האייקון הישן לפני שהחדש מחובר ועובד.']:['הדפדפן הזה לא תומך בהתראות.'];
   if(Notification.permission==='denied')return ['ההתראות של Orion חסומות באייפון.','פותחים הגדרות, התראות, Orion, ומדליקים "אפשר התראות". אחר כך חוזרים לכאן.'];
   return null}
-function ntSet(r,still){if(!r.settings||!r.key)throw new Error('השרת עוד לא תומך בהתראות');nt=r;ntMsg='';store('push_lead',String(r.settings.lead));store('push_ev',r.settings.events?'1':'0');if(r.active)store('push_on','1');else if(r.other)store('push_on','');if(!still)ntDraw();return r}
+function ntSet(r,still){if(!r.settings||!r.key)throw new Error('השרת עוד לא תומך בהתראות');nt=r;ntMsg='';store('push_lead',String(r.settings.lead));store('push_ev',r.settings.events?'1':'0');store('push_q',r.settings.qFrom+'-'+r.settings.qTo);if(r.active)store('push_on','1');else if(r.other)store('push_on','');if(!still)ntDraw();return r}
 async function ntLoad(){if(!load('fn_url')||!load('fn_secret'))return;try{if(!ntSet(await api({action:'notify_info',device:ntDev()})).active)ntSync()}catch(e){ntMsg='לא הצלחתי לטעון: '+e.message;ntDraw()}}
 /* changes go to the server together and in order */
 function ntSave(ch){Object.assign(nt.settings,ch);Object.assign(ntWait,ch);clearTimeout(ntTmr);ntTmr=setTimeout(function(){var p=ntWait;ntWait={};
@@ -1717,15 +1811,16 @@ function ntDraw(){var box=$('ntBox');if(!box)return;box.textContent='';var why=n
   if(window.ResizeObserver)new ResizeObserver(fit).observe(box);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
   sw('rec','הוצאות קבועות','יום לפני החיוב, ב-10:00');
   sw('morning','תקציר בוקר','האירועים של היום וכמה אפשר להוציא');
-  var l2=time('morningAt','שעת התקציר'),qh=mk('div','ph'),lw,lt,wh,lm,mh;box.appendChild(qh);
+  var l2=time('morningAt','שעת התקציר'),l3=null;if(s.tasks!==undefined){sw('tasks','משימות בתקציר הבוקר','המשימות של היום ואלה שבאיחור');l3=box.lastChild}
+  var qh=mk('div','ph'),lw,lt,wh,lm,mh;box.appendChild(qh);
   if(s.weekly!==undefined){ /* an older server does not have them */
     sw('weekly','סיכום שבועי','כמה יצא, והאם הקצב מתאים לתקציב');var wd=mk('select');['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'].forEach(function(t,i){var o=mk('option','',t);o.value=i;wd.appendChild(o)});wd.value=s.weeklyDay;wd.onchange=function(){ntSave({weeklyDay:+wd.value});deps()};
     lw=line('יום',wd);lt=time('weeklyAt','שעת הסיכום השבועי');wh=mk('div','ph');box.appendChild(wh);
     sw('monthly','סיכום חודשי','ב-1 בחודש, על החודש שהסתיים');lm=time('monthlyAt','שעת הסיכום החודשי');mh=mk('div','ph');box.appendChild(mh)}
-  lab(box,'שעות שקט');time('qFrom','מתחילות ב-');time('qTo','מסתיימות ב-');hint(box,'בשעות האלה נשלחות רק תזכורות לאירועים.');
+  lab(box,'שעות שקט');time('qFrom','מתחילות ב-');time('qTo','מסתיימות ב-');hint(box,'בשעות האלה נשלחות רק תזכורות לאירועים ותזכורות שביקשת למשימות.');
   sw('show','הצג סכומים במסך הנעילה');
   function quiet(t){return s.qFrom<=s.qTo?t>=s.qFrom&&t<s.qTo:t>=s.qFrom||t<s.qTo}
-  function deps(){l1.hidden=!s.events;l2.hidden=!s.morning;qh.textContent=s.morning&&quiet(s.morningAt)?'השעה הזו בתוך שעות השקט, ולכן התקציר יגיע ב-'+s.qTo+'.':'';qh.hidden=!qh.textContent;
+  function deps(){l1.hidden=!s.events;l2.hidden=!s.morning;if(l3)l3.hidden=!s.morning;qh.textContent=s.morning&&quiet(s.morningAt)?'השעה הזו בתוך שעות השקט, ולכן התקציר יגיע ב-'+s.qTo+'.':'';qh.hidden=!qh.textContent;
     if(!lw)return;function late(t){return quiet(t)?'השעה הזו בתוך שעות השקט, ולכן הסיכום יגיע כשהן נגמרות, ב-'+s.qTo+'.':''}
     lw.hidden=lt.hidden=!s.weekly;lm.hidden=!s.monthly;wh.textContent=s.weekly?[s.weeklyDay===6?'':'הסיכום יהיה על השבוע שהסתיים בשבת האחרונה.',late(s.weeklyAt)].filter(Boolean).join(' '):'';wh.hidden=!wh.textContent;mh.textContent=s.monthly?late(s.monthlyAt):'';mh.hidden=!mh.textContent}deps();
   if(on){btn(box,'🔔 שלח התראת בדיקה',async function(b){b.disabled=true;try{var r=await api({action:'notify_test',device:ntDev()});if(!r.sent)throw new Error('לא נשלחה');toast('נשלחה התראת בדיקה')}catch(e){toast(e.message)}b.disabled=false});
@@ -1755,17 +1850,23 @@ function sqGuide(box){
   var ol=mk('ol','sqG');
   function step(title){var li=mk('li'),h=sqSay(mk('div','sqH'),title);li.appendChild(h);ol.appendChild(li);
     var o={t:function(x){li.appendChild(sqSay(mk('div','sqT'),x));return o},c:function(name,v,shown){var w=mk('div','sqC'),a=mk('span'),b=mk('button','','העתק');a.appendChild(mk('small','',name));var k=mk('code','',shown||v||'המפתח מוצג רק כשיוצרים אותו');k.dir=v&&/^[\x20-\x7e]+$/.test(v)?'ltr':'rtl';if(!v)k.className='no';a.appendChild(k);w.appendChild(a);
-      b.type='button';b.setAttribute('aria-label','העתק: '+name);b.onclick=function(){sqCopy(v,b)};if(v)w.appendChild(b);li.appendChild(w);return o}};return o}
+      b.type='button';b.setAttribute('aria-label','העתק: '+name);b.onclick=function(){sqCopy(v,b)};if(v)w.appendChild(b);li.appendChild(w);return o},
+      /* the two sides of a row in the app, in the same places as on the iPhone: Key on the left, Value on the right */
+      kv:function(key,val,shown){var g=mk('div','sqKV');[['Key','השם',key],['Value','התוכן',val,shown]].forEach(function(x){var w=mk('div'),h=mk('small'),k=mk('code',x[2]?'':'he',x[2]||x[3]),b;h.appendChild(mk('b','',x[0]));h.appendChild(document.createTextNode(' · '+x[1]));w.appendChild(h);w.appendChild(k);
+        if(x[2]){b=mk('button','','העתק');b.type='button';b.setAttribute('aria-label','העתק ל-'+x[0]);b.onclick=function(){sqCopy(x[2],b)};w.appendChild(b)}g.appendChild(w)});li.appendChild(g);return o},
+      add:function(e){li.appendChild(e);return o}};return o}
   step('קיצור חדש').t('פותחים את האפליקציה {קיצורים|Shortcuts} ולוחצים על ＋. לוחצים על השם למעלה, בוחרים {שינוי שם|Rename} ומדביקים:').c('שם הקיצור','אוריון');
   step('{הכתבת מלל|Dictate Text}').t('בשורת החיפוש כותבים "הכתב" ובוחרים את הפעולה. לוחצים על החץ שלידה, וב{שפה|Language} בוחרים עברית.');
   step('{קבלת תוכן של כתובת אינטרנט|Get Contents of URL}').t('מחפשים "תוכן של כתובת". במקום המילה URL מדביקים:').c('כתובת',load('fn_url'))
     .t('לוחצים על החץ כדי לפתוח עוד אפשרויות. ב{שיטה|Method} בוחרים POST.')
-    .t('ב{כותרות|Headers} מוסיפים כותרת אחת. בצד אחד השם, ובצד השני המפתח:').c('שם הכותרת','x-orion-key').c('המפתח',sqKey)
-    .t('ב{גוף בקשה|Request Body} משאירים JSON. לוחצים {הוספת שדה חדש|Add new field}, בוחרים {מלל|Text}, ובשם השדה מדביקים:').c('שם השדה','text')
-    .t('בצד השני של השדה לוחצים, ומעל המקלדת בוחרים את המשתנה {מלל מוכתב|Dictated Text}.');
+    .t('ב{כותרות|Headers} מוסיפים שורה אחת. בכל שורה יש שני צדדים: Key הוא השם, ו-Value הוא התוכן. חשוב לא להחליף ביניהם:').kv('x-orion-key',sqKey,'כאן מדביקים את המפתח, שמתחיל ב-\u2066orion_\u2069')
+    .t('ב{גוף בקשה|Request Body} משאירים JSON. לוחצים {הוספת שדה חדש|Add new field} ובוחרים {מלל|Text}. גם כאן Key הוא השם ו-Value הוא התוכן:').kv('text','','המשתנה Dictated Text')
+    .t('את המשתנה {מלל מוכתב|Dictated Text} לא מקלידים: לוחצים על הצד של Value, ובוחרים אותו מעל המקלדת.');
   step('{מלל|Text}').t('מחפשים "מלל" ובוחרים את הפעולה שנקראת רק {מלל|Text}. בתוכה בוחרים, מעל המקלדת, את המשתנה {תוכן של כתובת אינטרנט|Contents of URL}.');
-  step('{הקראת מלל|Speak Text}').t('מחפשים "הקרא". הפעולה תקריא את ה{מלל|Text} מהשלב הקודם. לוחצים על החץ ומוודאים ש{המתן עד לסיום|Wait Until Finished} דלוק, ושהשפה עברית.');
-  step('{אם|If}').t('מחפשים "אם". התנאי: {מלל|Text} {מכיל|contains} סימן שאלה:').c('סימן שאלה','?').t('ככה אפשר לענות: כש-Orion שואל שאלה, הקיצור מקשיב לך שוב.');
+  step('{הקראת מלל|Speak Text}').t('מחפשים "הקרא". הפעולה תקריא את ה{מלל|Text} מהשלב הקודם. לוחצים על החץ ומוודאים ש{המתן עד לסיום|Wait Until Finished} דלוק, ושהשפה עברית.')
+    .t('מעדיף לקרוא את התשובה במקום לשמוע? במקום הפעולה הזאת שמים {הצגת עדכון|Show Notification}, ובתוכה בוחרים את המשתנה {מלל|Text}. כל השאר נשאר אותו דבר.');
+  var iff=mk('div','sqIf');[['','If'],['span','Text'],['s','is'],['','→'],['b','contains'],['span','?']].forEach(function(x){iff.appendChild(mk(x[0]||'i','',x[1])).style.fontStyle='normal'});
+  step('{אם|If}').t('מחפשים "אם". הפעולה מגיעה עם המילה {הוא|is}, וזה לא מתאים. לוחצים על is ומחליפים ל{מכיל|contains}. בסוף התנאי מדביקים סימן שאלה:').add(iff).c('סימן שאלה','?').t('אם נשאר is, הקיצור לא יקשיב לתשובה שלך.').t('ככה אפשר לענות: כש-Orion שואל שאלה, הקיצור מקשיב לך שוב.');
   step('{הפעלת קיצור|Run Shortcut}').t('מחפשים "הפעל", ובוחרים את הקיצור אוריון עצמו. גוררים את הפעולה בין {אם|If} לבין {אחרת|Otherwise}. מתחת לאחרת לא שמים כלום. אם אוריון עוד לא מופיע ברשימה, לוחצים {סיום|Done} ופותחים שוב את הקיצור לעריכה.');
   step('ניסיון ראשון').t('לוחצים {סיום|Done}, מפעילים את הקיצור ואומרים "בדיקה". כשהאייפון מבקש רשות, בוחרים {לאפשר תמיד|Always Allow}. אמורים לשמוע: "החיבור עובד".');
   box.appendChild(ol);
@@ -1774,11 +1875,11 @@ function sqGuide(box){
   [['Siri','אומרים "היי Siri", ואז "אוריון". אחרי שהטלפון מתחיל להקשיב, אומרים את המשפט.'],
    ['מסך הבית','באפליקציית קיצורים לוחצים לחיצה ארוכה על אוריון, {שיתוף|Share}, ואז {הוסף למסך הבית|Add to Home Screen}.'],
    ['נקישה על גב הטלפון','ב{הגדרות|Settings}: {נגישות|Accessibility}, {מגע|Touch}, {הקשה אחורית|Back Tap}, {הקשה כפולה|Double Tap}, ובוחרים אוריון. עובד מאייפון 8 ומעלה.']].forEach(function(x){var li=mk('li');li.appendChild(mk('div','sqH',x[0]));li.appendChild(sqSay(mk('div','sqT'),x[1]));u.appendChild(li)});box.appendChild(u);
-  hint(box,'"תבטל את האחרון" מבטל את הדבר האחרון שנרשם ככה, עד חצי שעה אחורה. מחיקה, עריכה והגדרות עושים רק כאן, באפליקציה.')}
+  hint(box,'"תבטל את האחרון" מבטל את הדבר האחרון שנרשם או סומן ככה, עד חצי שעה אחורה. מחיקה, עריכה והגדרות עושים רק כאן, באפליקציה.')}
 function sqDraw(){var box=$('sqBox');if(!box)return;box.textContent='';
   if(!sq){hint(box,sqMsg||(load('fn_url')&&load('fn_secret')?'טוען…':'צריך קודם לחבר את השרת, בתחתית המסך.'));return}
   var st=mk('div','ntS'+(sq.active?'':' no'));st.appendChild(mk('i'));st.appendChild(mk('span','',sq.active?'יש מפתח פעיל':'עדיין אין מפתח'));box.appendChild(st);
-  if(!sq.active){hint(box,'המפתח מאפשר לקיצור באייפון רק להוסיף הוצאות ואירועים ולענות על שאלות. הוא לא פותח שום דבר אחר.');btn(box,'יצירת מפתח',sqMake,'main')}
+  if(!sq.active){hint(box,'המפתח מאפשר לקיצור באייפון רק להוסיף הוצאות, אירועים ומשימות, לסמן משימה כבוצעה ולענות על שאלות. הוא לא פותח שום דבר אחר.');btn(box,'יצירת מפתח',sqMake,'main')}
   else{
     if(sqKey){var k=mk('div','sqK'),cd=mk('code','',sqKey),row=mk('div','row'),c=mk('button','primary','העתקת המפתח'),done=mk('button','','סיימתי, להסתיר');cd.dir='ltr';k.appendChild(mk('b','','המפתח שלך. הוא מוצג רק עכשיו:'));k.appendChild(cd);
       c.type=done.type='button';c.onclick=function(){sqCopy(sqKey,c)};done.onclick=function(){sqKey='';sqDraw()};row.style.marginTop='10px';row.appendChild(done);row.appendChild(c);k.appendChild(row);k.appendChild(mk('div','ph','מדביקים אותו בקיצור, בשלב 3 של המדריך. מי שיש לו את המפתח יכול לרשום בשמך, אז לא שולחים אותו לאף אחד. אם הוא נעלם לפני שהדבקת, לוחצים על החלפת מפתח.'));box.appendChild(k)}
@@ -1799,6 +1900,7 @@ function goTo(d){if(d.at&&d.at===goAt)return;goAt=d.at||0;
   (function wait(){setTimeout(function(){if(document.hidden||window.INTRO_ON||document.documentElement.classList.contains('pre')||$('lock').classList.contains('on')){wait();return}
     if(d.go==='cal'){var p=/^\d{4}-\d{2}-\d{2}$/.test(d.date||'')?d.date.split('-'):null;anchor=p?new Date(+p[0],+p[1]-1,+p[2],12):new Date();dirty.cal=true;navTo('cal')}
     else if(d.go==='week'||d.go==='month'){if(/^\d{4}-\d{2}(-\d{2})?$/.test(d.date||''))sumOpen({kind:d.go,period:d.date});else sumOpen('list')}
+    else if(d.go==='task')tkOpen(d.date);
     else if(d.go==='exp')flushExp().then(function(){dirty.exp=true;navTo('exp')});
     else navTo('chat')},300)})()}
 function goAsk(m){if('serviceWorker' in navigator&&load('push_on'))navigator.serviceWorker.getRegistration().then(function(g){if(g&&g.active)g.active.postMessage(m)}).catch(function(){})}
@@ -1825,9 +1927,9 @@ function ask(title,text,yes,fn,no){var d=dlg('bkAsk'),row=mk('div','row'),p=mk('
 async function bkOpen(){var d=dlg('bkDlg'),box=mk('div','','טוען…'),row=mk('div','row'),x=mk('button','primary','סגור');box.style.cssText='max-height:55vh;overflow:auto';x.type='button';x.onclick=function(){d.close()};
   d.appendChild(mk('h2','','שחזור מגיבוי'));d.appendChild(box);row.appendChild(x);d.appendChild(row);d.showModal();
   try{var l=await bkLoad();box.textContent='';if(!l.length)box.textContent='עדיין אין גיבויים.';
-    l.forEach(function(b){var i=b.info||{},e=btn(box,bkWhen(b.created_at)+' · '+(BR[b.reason]||''),function(){d.close();bkRestore(b)});e.appendChild(mk('div','ph',(i.events||0)+' אירועים, '+(i.expenses||0)+' תנועות בהוצאות, '+(i.memories||0)+' זיכרונות'))})
+    l.forEach(function(b){var i=b.info||{},e=btn(box,bkWhen(b.created_at)+' · '+(BR[b.reason]||''),function(){d.close();bkRestore(b)});e.appendChild(mk('div','ph',(i.events||0)+' אירועים, '+(i.expenses||0)+' תנועות בהוצאות, '+(i.memories||0)+' זיכרונות'+(i.tasks===undefined?'':', '+i.tasks+' משימות')))})
   }catch(e){box.textContent='שגיאה: '+e.message}}
-function bkRestore(b){ask('לשחזר את הגיבוי?','הגיבוי מ-'+bkWhen(b.created_at)+'. ההוצאות, הזיכרונות וההגדרות יוחלפו באלה שבגיבוי. אירועים מהגיבוי יחזרו ליומן, ואירועים שנוספו אחריו יישארו. לפני השחזור יישמר גיבוי של המצב הנוכחי.','שחזר',async function(){
+function bkRestore(b){ask('לשחזר את הגיבוי?','הגיבוי מ-'+bkWhen(b.created_at)+'. ההוצאות, הזיכרונות וההגדרות יוחלפו באלה שבגיבוי. אירועים ומשימות מהגיבוי יחזרו כמו שהיו, ומה שנוסף אחריו יישאר. לפני השחזור יישמר גיבוי של המצב הנוכחי.','שחזר',async function(){
   var r=await api({action:'backup_restore',id:b.id,settings:bkSet()});if(!r.restored)throw new Error('השרת לא תומך בשחזור');
   if(r.settings){applyProf(r.settings);store('bk_hold','')}dirty={cal:true,exp:true};ensureLoaded(ORDER[curView()]);build();toast('השחזור הושלם')})}
 /* after a reinstall: the history comes back by itself and the settings are offered */
@@ -1843,7 +1945,7 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)dail
 /* backup */
 async function doExport(){
   try{var r=await api({action:'export_all'});
-    var o={app:'venus',version:1,exported_at:new Date().toISOString(),events:r.events,state:r.state,memories:r.memories,notify:r.notify,summaries:r.summaries,profile:Object.assign({},P,{pin:'',pinLen:4})};
+    var o={app:'venus',version:1,exported_at:new Date().toISOString(),events:r.events,state:r.state,memories:r.memories,notify:r.notify,summaries:r.summaries,tasks:r.tasks,profile:Object.assign({},P,{pin:'',pinLen:4})};
     var txt=JSON.stringify(o,null,1),name='orion-backup-'+new Date().toISOString().slice(0,10)+'.json';
     var f=null;try{f=new File([txt],name,{type:'application/json'})}catch(e){}
     if(f&&navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'גיבוי Orion'});toast('הגיבוי מוכן. בחר "שמור בקבצים"');return}catch(e){if(e&&e.name==='AbortError')return}}
@@ -1852,11 +1954,11 @@ async function doExport(){
 var impData=null;
 $('impFile').onchange=function(){var f=this.files&&this.files[0];if(!f)return;var rd=new FileReader();
   rd.onload=function(){try{var o=JSON.parse(rd.result);if(o.app!=='venus')throw new Error('x');impData=o;
-    $('impTxt').textContent='בגיבוי: '+(o.events||[]).length+' אירועים, '+(o.state?'נתוני הוצאות':'בלי הוצאות')+', '+(o.memories||[]).length+' זיכרונות'+((o.summaries||[]).length?', '+o.summaries.length+' סיכומים':'')+'. ההוצאות הנוכחיות יוחלפו בגיבוי, ואירועים שכבר קיימים יתעדכנו. להמשיך?';$('impDlg').showModal()}catch(e){toast('זה לא קובץ גיבוי של Orion')}};
+    $('impTxt').textContent='בגיבוי: '+(o.events||[]).length+' אירועים, '+(o.state?'נתוני הוצאות':'בלי הוצאות')+', '+(o.memories||[]).length+' זיכרונות'+((o.summaries||[]).length?', '+o.summaries.length+' סיכומים':'')+((o.tasks||[]).length?', '+o.tasks.length+' משימות':'')+'. ההוצאות הנוכחיות יוחלפו בגיבוי, ואירועים ומשימות שכבר קיימים יתעדכנו. להמשיך?';$('impDlg').showModal()}catch(e){toast('זה לא קובץ גיבוי של Orion')}};
   rd.readAsText(f)};
 $('impNo').onclick=function(){$('impDlg').close();impData=null};
 $('impYes').onclick=async function(){var b=$('impYes');b.disabled=true;
-  try{var r=await api({action:'import_all',data:{events:impData.events,state:impData.state,memories:impData.memories,notify:impData.notify,summaries:impData.summaries},settings:bkSet()});
+  try{var r=await api({action:'import_all',data:{events:impData.events,state:impData.state,memories:impData.memories,notify:impData.notify,summaries:impData.summaries,tasks:impData.tasks},settings:bkSet()});
     if(impData.profile){applyProf(impData.profile);store('bk_hold','')}
     dirty={cal:true,exp:true};$('impDlg').close();build();toast('יובאו '+r.events+' אירועים'+(r.state?' והוצאות':''))}
   catch(e){toast('שגיאה בייבוא: '+e.message)}b.disabled=false};
@@ -1881,7 +1983,7 @@ $('lForgot').onclick=function(){$('lForgot').style.display='none';$('lReset').st
 $('lSecOk').onclick=function(){var s=load('fn_secret');if(s&&$('lSec').value===s){P.pin='';saveP();$('lSec').value='';unlock();toast('קוד הנעילה אופס')}else{$('lMsg').textContent='הסיסמה שגויה'}};
 document.addEventListener('visibilitychange',function(){if(document.hidden){hiddenAt=Date.now()}else if(P.pin&&hiddenAt&&Date.now()-hiddenAt>60000){lockNow()}});
 if(P.pin)lockNow();
-(function(){var m=/^#go=(cal|exp|home|week|month)(?:&date=([\d-]+))?$/.exec(location.hash);if(!m){goAsk('go?');return}window.history.replaceState(null,'',location.pathname+location.search);goAsk('gone');goTo({go:m[1],date:m[2]})})();
+(function(){var m=/^#go=(cal|exp|home|week|month|task)(?:&date=([\w-]+))?$/.exec(location.hash);if(!m){goAsk('go?');return}window.history.replaceState(null,'',location.pathname+location.search);goAsk('gone');goTo({go:m[1],date:m[2]})})();
 homeSum.refresh();
 })();
 

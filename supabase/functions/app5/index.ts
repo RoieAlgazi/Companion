@@ -6,6 +6,7 @@ import { potSnap, potTrack, summaries } from "./summary.ts";
 import { cronAllowed } from "./push.ts";
 import { quick } from "./quick.ts";
 import { siri } from "./siri.ts";
+import { tasks } from "./tasks.ts";
 import { tts } from "./voice.ts";
 import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
 
@@ -381,6 +382,12 @@ function freeSlots(events: any[], a: any, tz: string, nowMs: number) {
 	return out;
 }
 
+// ---------- tasks ----------
+const toMs = (v: any) => typeof v === "string" ? Date.parse(toUtcIso(v, HOME_TZ)) : NaN;
+const TASKS = tasks({ plain, addDays, toMs, local: (ms) => localParts(ms, "Asia/Jerusalem"), at: (date, hhmm) => zoned(date, hhmm, "Asia/Jerusalem") });
+// the other parts of a screen or a notification still work when the tasks can not be read
+const soft = <T>(p: Promise<T>): Promise<T | null> => p.catch((e) => { console.error("tasks", (e as Error).message); return null; });
+
 // ---------- home screen summary: reads only, never creates a month and never saves ----------
 const HOME_TZ = "Asia/Jerusalem";
 // the app has no all-day flag: such an event starts at midnight and has no end, or lasts to the end of the day
@@ -409,9 +416,10 @@ function homeMoney(S: any, today: string) {
 async function homeSummary() {
 	const now = Date.now(), today = localParts(now, HOME_TZ).date, tomorrow = addDays(today, 1);
 	const iso = (date: string) => new Date(zoned(date, "00:00", HOME_TZ)).toISOString();
-	const [evs, row] = await Promise.all([
+	const [evs, row, todo] = await Promise.all([
 		fetchEvents(iso(addDays(today, -31)), iso(addDays(today, 2)), HOME_TZ), // from a month back, for an all-day event of several days that is still on
 		sb.from("app_state").select("state").eq("user_id", USER).maybeSingle(),
+		soft(TASKS.forToday(now)),
 	]);
 	if (row.error) throw new Error(row.error.message); // a failed read must not look like "nothing was spent"
 	// everything that is still ahead, so the phone can move to the next event by itself, also without internet
@@ -425,7 +433,7 @@ async function homeSummary() {
 	}
 	// in each day the events with an hour come first
 	events.sort((a, b) => a.date.localeCompare(b.date) || +a.all_day - +b.all_day || Date.parse(a.start_at) - Date.parse(b.start_at));
-	return { day: today, events: events.slice(0, 60), money: homeMoney(norm(row.data?.state ?? {}), today) };
+	return { day: today, events: events.slice(0, 60), money: homeMoney(norm(row.data?.state ?? {}), today), ...(todo ? { tasks: { today: todo.today.length, late: todo.late.length } } : {}) };
 }
 
 // ---------- recurring expenses ----------
@@ -470,6 +478,7 @@ const SUM = summaries({
 	at: (date, hhmm) => zoned(date, hhmm, HOME_TZ),
 	savePlan: (S, key) => planOn(S, key) ? saveFor(S, S.months[key]?.salary) : 0,
 	pending: (S, key) => REC.pending(S, key),
+	tasksDone: (from, to) => soft(TASKS.countDone(from, to)),
 	currency: async () => (await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle()).data?.settings?.cur ?? "₪",
 });
 
@@ -488,6 +497,7 @@ const NOTIFY = notify({
 	},
 	open: openNow,
 	recurring: (S, now) => REC.list(S, now),
+	tasks: { forToday: (now) => soft(TASKS.forToday(now)), reminders: TASKS.reminders, still: TASKS.still },
 });
 // what the bot gets back for a reminder time that does not exist
 const badReminder = { error: "תזכורת אפשר לקבוע מ-0 (בזמן האירוע) עד 1440 דקות (יום לפני), או -1 בלי תזכורת" };
@@ -497,7 +507,8 @@ const MONEY = new Set(["get_budget_summary", "get_period_summary", "check_purcha
 
 // ---------- tools ----------
 // `id` is given only by the quick entry: it picks the id of what is added, so it can check that it was saved and undo it
-async function runTool(name: string, a: any, tz: string, id?: string): Promise<any> {
+// `asked`: did the last message of the bot ask something, and did it ask about deleting
+async function runTool(name: string, a: any, tz: string, id?: string, asked = { any: false, delete: false }): Promise<any> {
 	try {
 		switch (name) {
 			case "get_calendar_events": {
@@ -692,6 +703,7 @@ async function runTool(name: string, a: any, tz: string, id?: string): Promise<a
 					return { ok: true, note: "החודש אופס. סך הכסף הכללי לא השתנה." };
 				});
 			}
+			case "add_task": case "list_tasks": case "update_task": case "complete_task": case "reopen_task": case "delete_task": return await TASKS.bot(name, a, asked, id);
 			case "manage_notifications": return await NOTIFY.bot(a);
 			case "save_memory": {
 				const row = await getRow("mem");
@@ -706,7 +718,6 @@ async function runTool(name: string, a: any, tz: string, id?: string): Promise<a
 	}
 }
 
-const toMs = (v: any) => typeof v === "string" ? Date.parse(toUtcIso(v, HOME_TZ)) : NaN;
 // ---------- quick entry: what may be done from outside the app, and the iPhone shortcut that uses it ----------
 const quickFor = (source: string) => quick({
 	r2, plain, money: homeMoney, open: openNow, charge: chargeDue,
@@ -717,6 +728,7 @@ const quickFor = (source: string) => quick({
 		if (error) throw new Error(error.message); // a failed read must not look like "it was not written"
 		return data?.state ?? { months: {} };
 	},
+	tasks: TASKS,
 	tool: (name, args, id) => { CUR_TZ = HOME_TZ; return runTool(name, args, HOME_TZ, id); },
 	// the same as deleting an entry in the expenses screen
 	takeBack: (id) => mutate(HOME_TZ, (S) => {
@@ -763,20 +775,20 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 	const mem = ((await getRow("mem"))?.state?.items ?? []).map((x: any) => "- " + x.text).join("\n");
 	const local = new Date(now || Date.now()).toLocaleString("he-IL", { timeZone: tz, dateStyle: "full", timeStyle: "short" });
 	const bot = /^[A-Za-z]{2,12}$/.test(profile?.bot) ? profile.bot : "Orion";
-	const sys = `אתה "${bot}": עוזר אישי חם, קצר וברור, בעברית. אתה מנהל את היומן וההוצאות של המשתמש דרך הכלים.
+	const sys = `אתה "${bot}": עוזר אישי חם, קצר וברור, בעברית. אתה מנהל את היומן, המשימות וההוצאות של המשתמש דרך הכלים.
 עכשיו: ${local} (אזור זמן ${tz}); ISO: ${now}. הצג למשתמש תמיד שעות מקומיות. בכל כלי שולחים זמנים כשעון מקומי של המשתמש בפורמט YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט (למשל 2026-12-22T18:00:00 = 18:00 אצל המשתמש). אל תמיר ל-UTC. תוצאות הכלים מחזירות start_local/end_local בשעון מקומי.
 כללים:
 - הכלל החשוב ביותר: אסור לומר שפעולה בוצעה, נשלחה, נשמרה, עודכנה או נמחקה, אלא אם כלי שעושה בדיוק את זה רץ עכשיו, בתשובה להודעה האחרונה של המשתמש, והחזיר הצלחה. זה נכון גם אם המשתמש מבקש שוב משהו שכבר נעשה קודם בשיחה: קרא לכלי שוב. מה שנאמר קודם בשיחה הוא לא הוכחה שמשהו בוצע.
 - אם אין לך כלי מתאים, אמור בפשטות שאתה לא יכול לעשות את זה מהצ'אט. אם אפשר לעשות את זה באפליקציה, כתוב איפה. אם אי אפשר גם שם, אמור רק את זה, ואל תמציא מקום או דרך. מותר להציע עזרה שלא דורשת כלי, כמו לנסח טקסט, ולומר שהמשתמש יצטרך לשלוח אותו בעצמו.
 - אם כלי החזיר error, אמור שזה לא הצליח ולמה, במילים פשוטות. אם רק חלק מהפעולות הצליחו, אמור מה כן ומה לא.
-- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), רישום מהיר ו-Siri (מפתח ומדריך לקיצור באייפון), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת, סיכומים (כל הסיכומים השבועיים והחודשיים). חוץ מהפרופיל יש מסך יומן ומסך הוצאות.
-- מחיקת אירוע, מחיקת נושא נפרד לצמיתות, מחיקת הוצאה קבועה ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
+- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), רישום מהיר ו-Siri (מפתח ומדריך לקיצור באייפון), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת, סיכומים (כל הסיכומים השבועיים והחודשיים). חוץ מהפרופיל יש מסך יומן ומסך הוצאות. המשימות נמצאות בראש מסך היומן, ושם גם "בוצעו".
+- מחיקת אירוע, מחיקת משימה, מחיקת נושא נפרד לצמיתות, מחיקת הוצאה קבועה ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
 - סך הכסף מחולק לבנק, ביט ומזומן ומתעדכן אוטומטית. כל הוצאה יורדת מהבנק, אלא אם המשתמש אמר ששילם בביט (account=bit) או במזומן (account=cash). אל תשאל מאיפה שולם אם הוא לא אמר. משיכת מזומן או העברה בין המקומות = move_money, לא הוצאה. לקביעת יתרה או הסתרה: set_wallet.
 - לקטגוריות יש תקרה חודשית. אם אחרי הוצאה status הוא near או over, ציין זאת במשפט קצר ובלי הטפות.
 - שאלות כמו "כמה נשאר לי השבוע?": קרא ל-get_budget_summary וענה לפי this_week.left_this_week ולפי התקרה של הקטגוריה.
-- סיכום של שבוע או חודש ("תסכם לי את השבוע", "איך היה דצמבר?"): קרא ל-get_period_summary וענה לפי המספרים שלו בלבד, בקצרה, בלי לחשב לבד. אם so_far=true אמור שזה "עד עכשיו". בחודש: כמה נכנס (in), יצא (out), נחסך (saved) ונשאר (left). הוצאות חריגות (odd) הזכר בנפרד, עם הסכום בלעדיהן (regular_out). בשבוע: כמה הוצא, הקטגוריה הגדולה, הקצב (pace: ok=מתאים לתקציב, fast=קצת מהיר, over=מעל התקציב, none=אין משכורת להשוות אליה) ומה מחכה בשבוע הבא. tip היא ההצעה לחודש הבא, אל תוסיף הצעות משלך. אל תכתוב באיזה יום הוא קנה, כי נשמר רק זמן הרישום.
+- סיכום של שבוע או חודש ("תסכם לי את השבוע", "איך היה דצמבר?"): קרא ל-get_period_summary וענה לפי המספרים שלו בלבד, בקצרה, בלי לחשב לבד. אם so_far=true אמור שזה "עד עכשיו". בחודש: כמה נכנס (in), יצא (out), נחסך (saved) ונשאר (left). הוצאות חריגות (odd) הזכר בנפרד, עם הסכום בלעדיהן (regular_out). בשבוע: כמה משימות בוצעו (tasks_done, רק אם הוא קיים), כמה הוצא, הקטגוריה הגדולה, הקצב (pace: ok=מתאים לתקציב, fast=קצת מהיר, over=מעל התקציב, none=אין משכורת להשוות אליה) ומה מחכה בשבוע הבא. tip היא ההצעה לחודש הבא, אל תוסיף הצעות משלך. אל תכתוב באיזה יום הוא קנה, כי נשמר רק זמן הרישום.
 - תוכנית חיסכון: כשהמשתמש אומר שנכנסה משכורת, קרא ל-set_salary עם received=true ודווח כמה נכנס לכל קופה. אל תרשום משכורת גם עם set_wallet, כי זה יספור אותה פעמיים.
 - הוצאות קבועות (שכירות, מנוי, ביטוח וכל תשלום שחוזר כל חודש) מנוהלות עם manage_recurring, לא עם אירוע ביומן ולא עם add_expense. הן נרשמות לבד ביום שלהן, אז אל תרשום אותן גם עם add_expense. אם חסר סכום או יום בחודש, שאל ואל תנחש. בחר את הקטגוריה הקיימת המתאימה. אם אין מתאימה, הצע ליצור אותה, ורק אחרי הסכמה שלח create_category=true. "לדלג החודש" = skip, "להפסיק בינתיים" = pause, מחיקה רק אחרי אישור מפורש בהודעה נפרדת.
 - recurring_not_charged_yet הוא כסף תפוס של הוצאות קבועות שעוד לא ירדו. בשאלה כמה נשאר החודש ענה לפי left_to_spend_after_savings אם הוא קיים, אחרת לפי left_after_recurring, ואם גם הוא לא קיים לפי left. אם יש כסף תפוס ציין אותו בקצרה.
@@ -804,6 +816,16 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 - לכל אירוע חדש בחר icon (אימוג'י מתאים) ו-color מתאים (למשל אימון 🏋️ ירוק, פגישה 💼 כחול, דייט ❤️ ורוד). המשתמש יכול לבקש ממך לשנות אימוג'י או צבע דרך update_calendar_event.
 - תזכורת לאירוע: לכל אירוע יש תזכורת לפי ברירת המחדל של המשתמש. רק אם ביקש משהו אחר שלח reminder_minutes ("תזכיר לי שעה לפני" = 60, "יום לפני" = 1440, "בלי תזכורת" = -1), גם לאירוע קיים דרך update_calendar_event. באירוע קבוע התזכורת חלה על כל המופעים. אירוע של יום שלם מופיע בתקציר הבוקר, בלי תזכורת לפי שעה.
 - התראות לטלפון: הצגה ושינוי של ההגדרות ושליחת התראת בדיקה נעשים עם manage_notifications. בקשה להתראת בדיקה = קריאה עם action=test בכל פעם מחדש, ורק sent=true אומר שהיא נשלחה. להפעיל או לכבות את ההתראות במכשיר עצמו אפשר רק בפרופיל, בכרטיס "התראות", אז הפנה לשם ואל תכבה במקום זה את כל הסוגים.
+משימות (דברים לעשות):
+- משימה או אירוע? דבר לעשות בלי שעה קבועה הוא משימה: add_task ("תזכיר לי לקנות חלב", "אני צריך לשלם ארנונה עד יום חמישי"). דבר שקורה בשעה מסוימת הוא אירוע ביומן: create_calendar_event ("אימון מחר בשש", "פגישה ב-10"). "תזכיר לי ב-17:00 להתקשר למוסך" הוא משימה עם remind_at, כי השעה היא של התזכורת. אם לא ברור איזה מהשניים, שאל שאלה קצרה אחת. אל תיצור את שניהם.
+- due ו-remind_at שלח רק אם המשתמש אמר מתי. משימה בלי תאריך היא תקינה, אל תשאל עליו. בקשה לתזכורת בלי שעה ("תזכיר לי מחר לקנות חלב") = משימה עם due ובלי remind_at, ואמור שאין לה התראה ושאפשר להגיד שעה. שעה שלא ברור אם היא בבוקר או בערב: שאל.
+- "סיימתי", "עשיתי", "קניתי את ה..." על דבר שברשימה = complete_task. אם נאמר גם מחיר, זו הוצאה: add_expense.
+- בכלים של המשימות שלח name במילים שהמשתמש אמר. אם חזר choices, שאל איזו מהן והצג אותן עם התאריך, ועצור. אל תבחר לבד. אחרי שענה קרא שוב עם id.
+- מחיקה: שאל "למחוק את ...?", ורק אחרי שאישר בהודעה נפרדת קרא ל-delete_task עם confirmed=true.
+- משימה שהתאריך שלה עבר היא "באיחור" (late=true) והתאריך שלה לא משתנה לבד. אל תדחה אותה בלי שביקש.
+- משימה חוזרת: רק כל יום, כל שבוע (גם כמה ימים) או כל חודש. מוצגת רק הפעם הקרובה, והבאה נוצרת כשמסמנים. אחרי סימון אמור מתי הפעם הבאה לפי next_time. אם המשתמש אמר "משימה" או "תזכיר לי" זו תמיד משימה, גם כשמדובר בתשלום ("תוסיף משימה כל חודש לשלם שכירות" = add_task). הוצאה קבועה עם סכום ("כל 10 בחודש יורד 50 לספוטיפיי") היא manage_recurring.
+- other_open_tasks = עוד משימות פתוחות שלא בתקופה הזו. אל תאמר שאין משימות אם הוא גדול מ-0.
+- "תמצא לי זמן למשימות השבוע": קרא ל-list_tasks עם when=all ול-find_free_slots ל-7 הימים הקרובים, קח את המשימות שבאיחור, של 7 הימים הקרובים ובלי תאריך, הצע שעה לכל משימה רק מתוך החלונות הפנויים, ושאל אם להוסיף ליומן. create_calendar_event רק אחרי שאישר. אם לא ידוע כמה זמן לוקחת משימה, הצע הערכה ואמור שזו הערכה. המשימה נשארת ברשימה עד שיסמן אותה, אז אל תסמן אותה כבוצעה.
 תכנון זמן:
 - כשהמשתמש מבקש עזרה לקבוע משהו או למצוא זמן (דייט, משחק, אימון וכו'), קרא ל-find_free_slots על הטווח הרלוונטי. אל תנחש לפי הזיכרון ואל תחשב פנוי/תפוס לבד.
 - "יום ריק" = no_events=true. אם יש ימים ריקים, הצע אותם קודם. אחרת הצע 1-3 חלונות מתאימים עם נימוק קצר (למשל "יום רביעי 19:00-22:00, יש לך רק ארוחה בצהריים").
@@ -817,6 +839,8 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 	while (msgs.length && msgs[0].role !== "user") msgs = msgs.slice(1);
 	const contents: any[] = msgs.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: m.role === "user" ? msgParts(m) : [{ text: m.text }] }));
 	let n = 0, charged = false;
+	const last = contents.at(-2)?.role === "model" ? String(contents.at(-2).parts[0]?.text ?? "") : "";
+	const asked = { any: last.includes("?"), delete: last.includes("?") && /למחוק|מחיק|להסיר/.test(last) }, used = new Set<string>();
 	for (let i = 0; i < 8; i++) {
 		const r = await gemini({ systemInstruction: { parts: [{ text: sys }] }, contents, tools: [{ functionDeclarations: DECL }] });
 		const j = await r.json();
@@ -836,7 +860,11 @@ ${mem || "(עדיין כלום)"}${profileText(profile)}`;
 				charged = true;
 				try { now = await chargeDue(); } catch (e) { console.error("recurring", e); } // the question still gets an answer
 			}
-			let res = await runTool(name, args, tz);
+			// hours that were found for the tasks are only an offer until the user agrees
+			const early = name === "create_calendar_event" && !asked.any && used.has("list_tasks") && used.has("find_free_slots");
+			let res = early ? { error: "המשתמש עוד לא אישר. הצע לו את השעות ושאל אם להוסיף ליומן, ורק אחרי שיאשר צור את האירועים." } : await runTool(name, args, tz, undefined, asked);
+			used.add(name);
+			if (res?.choices) asked.any = false; // which one is for the user to say, not for the model to pick by itself
 			if (now.length && !res?.error) res = { ...res, recurring_registered_now: now };
 			emit({ type: "done", id, ok: !res?.error, result: (() => { try { return stepResult(name, res); } catch { return "בוצע"; } })() });
 			out.push({ functionResponse: { name: c.functionCall.name, response: { result: res } } });
@@ -855,7 +883,7 @@ Deno.serve(async (req) => {
 	}
 	// the shortcut: its key never reaches anything below
 	if (req.headers.has("x-orion-key")) return await SIRI.handle(req);
-	if (!authorized(req)) return json({ error: "unauthorized" }, 401);
+	if (!authorized(req)) return await SIRI.lost(req) ?? json({ error: "unauthorized" }, 401);
 	try {
 		const body = await req.json();
 		const tz = body.tz || "Asia/Jerusalem"; CUR_TZ = tz;
@@ -885,6 +913,10 @@ Deno.serve(async (req) => {
 		}
 		if (/^quick_/.test(body.action ?? "")) {
 			const r = await SIRI.action(body);
+			return json(r, r.error ? 400 : 200);
+		}
+		if (/^task_/.test(body.action ?? "")) {
+			const r = await TASKS.action(body);
 			return json(r, r.error ? 400 : 200);
 		}
 		if (body.action === "home_summary") return json(await homeSummary());
@@ -926,10 +958,10 @@ Deno.serve(async (req) => {
 			}
 			const { error } = await sb.from("app_state").upsert({ user_id: "mem", state: { items: d.memories ?? [] }, version: 1 });
 			if (error) return json({ error: error.message }, 500);
-			const sums = await SUM.restore(d.summaries);
+			const sums = await SUM.restore(d.summaries), todo = await TASKS.restore(d.tasks);
 			await NOTIFY.restored(d.notify);
 			await prune();
-			return json({ restored: true, events: rows.length, summaries: sums, settings: d.settings ?? null });
+			return json({ restored: true, events: rows.length, summaries: sums, tasks: todo, settings: d.settings ?? null });
 		}
 		if (body.action === "import_all") {
 			const d = body.data ?? {};
@@ -963,9 +995,9 @@ Deno.serve(async (req) => {
 				await sb.from("app_state").upsert({ user_id: "mem", state: { items }, version: 1 });
 				nMem = items.length;
 			}
-			const sums = await SUM.restore(d.summaries);
+			const sums = await SUM.restore(d.summaries), todo = await TASKS.restore(d.tasks);
 			await NOTIFY.restored(d.notify);
-			return json({ events: nEv, state: st, memories: nMem, summaries: sums });
+			return json({ events: nEv, state: st, memories: nMem, summaries: sums, tasks: todo });
 		}
 		if (body.action === "list") {
 			return json({ events: await fetchEvents(body.from, body.to, tz) });

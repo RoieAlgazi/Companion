@@ -19,6 +19,7 @@ type Helpers = {
 	pending: (S: any, key: string) => { total: number }; // recurring expenses that were not charged yet
 	load: () => Promise<{ state: any } | null>;
 	open: (state: any, now: number) => any; // a copy of the expenses with this month open and what is due charged. Never saved
+	tasksDone: (from: number, to: number) => Promise<number | null>; // null: not known right now
 	currency: () => Promise<string>;
 };
 type Row = { kind: Kind; period: string; data: any; marks: Record<string, boolean>; tip: { text: string; by: string; facts: string } | null };
@@ -308,6 +309,7 @@ export function summaries(h: Helpers) {
 		// the expenses of this period are gone (an old backup was restored): the summary stays as it was saved
 		if (!S || !known(S, kind, period)) return old?.data?.calendar ? { ...head, ...old.data, tip: old.tip?.text ?? null, kept: true } : { error: "אין נתונים לתקופה הזאת" };
 		const c = calSpan(kind, period, now), data = { ...count(S, kind, period, now, (key) => row(key)?.marks), calendar: calendar(await h.events(c.from, c.to), kind, period, now) };
+		if (kind === "week") { const n = await h.tasksDone(s.from, s.to); if (n) (data as any).tasks_done = n; }
 		let tip = old?.tip ?? null;
 		if (kind === "month" && s.ended) {
 			const facts = factsOf(period, data), sig = JSON.stringify(facts);
