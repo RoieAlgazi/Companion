@@ -5,6 +5,7 @@ import { sb } from "./config.ts";
 import { clip } from "./tools.ts";
 import { monthName } from "./summary.ts";
 import type { Task } from "./tasks.ts";
+import type { LogRow } from "./claude.ts";
 import { publicKey, readSub, send, type Sub } from "./push.ts";
 
 type Helpers = {
@@ -25,6 +26,7 @@ type Helpers = {
 		reminders: (now: number, since: number) => Promise<Task[]>; // open tasks whose reminder is due now
 		still: (t: Task) => Promise<boolean>;
 	};
+	claude: { news: (now: number, since: number) => Promise<LogRow[]>; told: (ids: string[], now: number) => Promise<void> }; // what Claude wrote
 	summary: (kind: "week" | "month", period: string, now: number) => Promise<any>; // the same numbers as the summary screen, and it is saved
 };
 type Note = {
@@ -213,6 +215,20 @@ export function notify(h: Helpers) {
 		return [{ keys: [`month:${period}`], title: `הסיכום של ${monthName(period)} מוכן`, body: s.show ? lines.join("\n") : "אפשר לפתוח ולראות איך עבר החודש.", go: "month", date: period, ttl: 24 * 3600 }];
 	}
 
+	// ---------- 6. what Claude wrote. It has no switch: this is how a write that nobody asked for is noticed ----------
+	function claudeNote(s: Settings, l: LogRow[], now: number): Note {
+		const say = (r: LogRow) => { const w = r.what as any; return name(w.name ?? w.title, 40) + (w.type === "expense" && s.show ? `, ${sum(s, w.amount)}` : ""); };
+		const verb = (r: LogRow) => r.ok === null ? "Claude ניסה להוסיף" : r.kind === "undo" ? "Claude ביטל" : r.kind === "tick" ? "Claude סימן כבוצע" : "Claude הוסיף";
+		const base = { keys: l.map((r) => `claude:${r.id}`), ttl: 12 * 3600 }, r = l[0];
+		if (l.length > 1) return { ...base, title: `Claude עשה ${l.length} פעולות`, body: l.slice(0, 5).map((r) => `${verb(r).slice(7)}: ${say(r)}`).join("\n") + (l.length > 5 ? `\nועוד ${l.length - 5}` : ""), go: "home" };
+		const w = r.what as any, p = w.type === "event" ? h.local(Date.parse(w.start_at)) : null, today = h.local(now).date;
+		const day = (d: string) => d === today ? "היום" : `${d.slice(8)}.${d.slice(5, 7)}`;
+		return {
+			...base, title: `${verb(r)}: ${say(r)}`, go: r.kind === "expense" ? "exp" : r.kind === "event" || r.kind === "task" ? "cal" : "home", ...(r.kind === "event" && p ? { date: p.date } : {}),
+			body: r.ok === null ? "לא הצלחתי לוודא אם זה נשמר. כדאי לבדוק." : r.kind === "undo" ? "הדבר האחרון ש-Claude עשה בוטל." : p ? `אירוע · ${day(p.date)}${p.hhmm === "00:00" ? "" : ` ${clock(s, p.hhmm)}`}` : w.type === "expense" ? "הוצאה" : `משימה${w.type === "task" && w.due ? ` · ${day(w.due)}` : ""}`,
+		};
+	}
+
 	// Notifications that have an hour. `on` picks the day. Each one is built only while its hour is open, and `keys` makes sure it is sent once.
 	// With `on`, an hour late in the evening that falls in the quiet hours moves to the next morning and not back to the morning of the same day
 	type Timed = {
@@ -364,6 +380,15 @@ export function notify(h: Helpers) {
 			if (await h.tasks.still(t)) await deliver({ keys: [`task:${t.id}:${new Date(at).toISOString()}`], title: `תזכורת: ${name(t.title)}`, body: t.notes ? name(t.notes, 120) : day, go: "task", date: t.id, ttl: 6 * 3600, urgent: true });
 		}
 		if (isQuiet(s, hhmm)) return { sent };
+
+		try { // a problem here does not stop the other notifications
+			const l = await h.claude.news(now, r.meta.since?.on ?? 0);
+			if (l.length) {
+				const before = again;
+				await deliver(claudeNote(s, l, now));
+				if (again === before) await h.claude.told(l.map((x) => x.id), now); // otherwise a later check sends it
+			}
+		} catch (e) { console.error("claude notes", (e as Error).message); }
 
 		// money: the expenses are read again only when something changed, a new day started or an hour opened
 		const since = (t: Timed) => r.meta.since?.[t.type] ?? 0;

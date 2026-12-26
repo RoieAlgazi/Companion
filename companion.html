@@ -1563,6 +1563,9 @@ function build(){
   c=card('רישום מהיר ו-Siri');c.id='sqCard';hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "אימון מחר בשש בערב", "תזכיר לי לקנות חלב", "מה המשימות שלי להיום?".');
   var qb=mk('div');qb.id='sqBox';c.appendChild(qb);sqDraw();sqLoad();
 
+  c=card('חיבור ל-Claude');c.id='clCard';hint(c,'Claude יכול לקרוא את היומן, המשימות והתקציב, ולהוסיף הוצאות, אירועים ומשימות. הוא לא יכול למחוק, לערוך או לשנות הגדרות.');
+  var kb=mk('div');kb.id='clBox';c.appendChild(kb);clDraw();clLoad();
+
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
   lab(c,'צבע ראשי');var sw=mk('div','sws2');Object.keys(ACC).forEach(function(k){var b=mk('button',P.accent===k?'on':'');b.type='button';b.setAttribute('aria-label',k);b.style.background='linear-gradient(135deg,'+ACC[k][0]+','+ACC[k][1]+')';b.onclick=function(){P.accent=k;[].forEach.call(sw.children,function(x){x.classList.remove('on')});b.classList.add('on');chg()};sw.appendChild(b)});c.appendChild(sw);
   lab(c,'גודל טקסט בצ׳אט וביומן');seg(c,'tsize',[['s','קטן'],['m','רגיל'],['l','גדול']]);
@@ -1925,11 +1928,56 @@ function sqDraw(){var box=$('sqBox');if(!box)return;box.textContent='';
     arm(btn(box,'🔄 החלפת מפתח',function(){}),'לחץ שוב. המפתח הישן יפסיק לעבוד',function(){sqMake(box.querySelector('.pb'))});
     arm(btn(box,'🚫 ביטול המפתח',function(){},'danger'),'לחץ שוב לביטול המפתח',sqStop)}
   var g=btn(box,(sqOpen?'▾':'◂')+' מדריך: בניית הקיצור באייפון',function(){sqOpen=!sqOpen;sqDraw();var x=$('sqGo');if(sqOpen&&x)x.scrollIntoView({block:'start',behavior:'smooth'})});g.id='sqGo';g.setAttribute('aria-expanded',sqOpen);if(sqOpen)sqGuide(box)}
+/* the connection to Claude: what it may do, how to connect it, and what it wrote. The connection itself is checked on the server in every request */
+var cl=null,clMsg='',clOpen=false,clAll=false,clTmr=null;
+function clSet(r){if(typeof r.can_write!=='boolean')throw new Error('השרת עוד לא תומך בחיבור ל-Claude');var was=cl&&cl.connected;cl=r;clMsg='';store('claude_on',r.connected?'1':'');if(was===false&&r.connected)toast('Claude מחובר ל-Orion');clDraw();return r}
+async function clLoad(){if(!load('fn_url')||!load('fn_secret'))return;try{clSet(await api({action:'claude_info'}))}catch(e){if(!cl){clMsg='לא הצלחתי לטעון: '+e.message;clDraw()}}}
+async function clDo(b,body,msg){b.disabled=true;try{clSet(await api(body));if(msg)toast(msg)}catch(e){toast('זה לא הצליח: '+e.message);clDraw()}}
+function clUrl(){return (load('fn_url')||'').replace(/\/functions\/v1\/.*$/,'/functions/v1/claude')}
+function clCopy(box,name,v){var w=mk('div','sqC'),a=mk('span'),k=mk('code','',v),b=mk('button','','העתק');k.dir='ltr';a.appendChild(mk('small','',name));a.appendChild(k);w.appendChild(a);b.type='button';b.setAttribute('aria-label','העתק: '+name);b.onclick=function(){sqCopy(v,b)};w.appendChild(b);box.appendChild(w)}
+/* one line of the list. The names are only text, never HTML */
+function clText(r){var w=r.what||{},n='"'+(w.title||'')+'"';function one(){return w.type==='expense'?w.name+(w.note?' ('+w.note+')':'')+', '+recSum(+w.amount||0):w.type==='event'?'אירוע '+n+', '+evWhen(w.start_at):w.type==='task'?'משימה '+n:'סימון '+n+' כבוצעה'}
+  function evWhen(t){var d=new Date(t);return d.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})+(d.getHours()||d.getMinutes()?' '+hm(t):'')}
+  return r.kind==='undo'?'ביטול: '+one():one()}
+function clGuide(box){var ol=mk('ol','sqG');
+  function step(t,x){var li=mk('li');li.appendChild(sqSay(mk('div','sqH'),t));x.forEach(function(p){li.appendChild(typeof p==='string'?sqSay(mk('div','sqT'),p):p)});ol.appendChild(li)}
+  var a=mk('a','','claude.ai/customize/connectors');a.href='https://claude.ai/customize/connectors';a.target='_blank';a.rel='noopener noreferrer';a.dir='ltr';a.style.cssText='display:inline-block;padding:8px 0;color:var(--pud);font-weight:600';
+  step('פותחים את Claude ב-Safari',['באפליקציה של Claude באייפון ההוספה לא תמיד זמינה, ולכן עושים את זה באתר. מתחברים לחשבון שלך ב-Claude:',a]);
+  step('מוסיפים חיבור',['לוחצים {הוספת חיבור מותאם|Add custom connector}. בשם כותבים Orion, ובכתובת מדביקים את הכתובת שלמעלה.']);
+  step('מדביקים את המזהה',['פותחים {הגדרות מתקדמות|Advanced settings} ומדביקים את המזהה ב-{OAuth Client ID}. את Client Secret משאירים ריק. אם יש במקום זה שני שלבים, בוחרים {כניסה עכשיו|Sign in now} ו{Use your own OAuth client}. בסוף לוחצים {הוספה|Add}.']);
+  step('פותחים את החיבור כאן',['לוחצים למעלה על "לאפשר חיבור חדש". מאותו רגע יש 10 דקות.']);
+  step('מאשרים',['חוזרים ל-Safari ולוחצים {חיבור|Connect}. נפתח מסך של Orion: מזדהים עם הסיסמה מאפליקציית הסיסמאות, ולוחצים "אישור וחיבור".']);
+  step('ניסיון ראשון',['עכשיו זה עובד גם באפליקציה של Claude. בשיחה חדשה לוחצים ＋, {חיבורים|Connectors}, ומדליקים את Orion. שואלים: "מה יש לי היום ביומן?".']);
+  box.appendChild(ol);hint(box,'Claude מבקש רשות לפני שהוא משתמש בכלי. לכלים שרק קוראים אפשר לבחור לאשר תמיד. בכלים שרושמים עדיף להשאיר את השאלה, כדי לראות מה עומד להירשם.')}
+function clDraw(){var box=$('clBox');clearTimeout(clTmr);if(!box)return;box.textContent='';
+  if(!cl){hint(box,clMsg||(load('fn_url')&&load('fn_secret')?'טוען…':'צריך קודם לחבר את השרת, בתחתית המסך.'));return}
+  var st=mk('div','ntS'+(cl.connected?'':' no'));st.appendChild(mk('i'));st.appendChild(mk('span','',cl.connected?'מחובר':'לא מחובר'));box.appendChild(st);
+  hint(box,(cl.connected?'מחובר מ-'+bkWhen(cl.linked_at)+'. ':'')+(cl.used_at?'שימוש אחרון: '+bkWhen(cl.used_at)+'.':'עוד לא היה שימוש.'));
+  var until=cl.window_until?Date.parse(cl.window_until):0,left=mk('b');
+  if(until>Date.now()){var w=mk('div','sqK');w.appendChild(left);w.appendChild(mk('div','ph','עכשיו חוזרים ל-Claude ב-Safari, לוחצים Connect, ומאשרים במסך של Orion.'));box.appendChild(w);tick()}
+  else if(cl.client)btn(box,'לאפשר חיבור חדש',function(b){clDo(b,{action:'claude_window'})},cl.connected?'':'main');
+  else hint(box,'החיבור עוד לא הוגדר בשרת.');
+  /* counts down, and looks every few seconds if Claude is connected already */
+  function tick(){var s=Math.ceil((until-Date.now())/1000);if(!left.isConnected)return;if(s<=0){cl.window_until=null;clDraw();return}left.textContent='אפשר לחבר עכשיו. נשארו '+Math.floor(s/60)+':'+('0'+s%60).slice(-2);
+    if(s%5===0&&!document.hidden&&$('profScr').classList.contains('on'))api({action:'claude_info'}).then(function(r){if(cl&&(r.connected!==cl.connected||!r.window_until||r.linked_at!==cl.linked_at))clSet(r)}).catch(function(){});clTmr=setTimeout(tick,1000)}
+  if(cl.client){lab(box,'מה מדביקים ב-Claude');clCopy(box,'כתובת',clUrl());clCopy(box,'מזהה (OAuth Client ID)',cl.client)}
+  var r=mk('div','pt'),t=mk('span','','לאפשר רישום'),b=mk('button','sw2'+(cl.can_write?' on':''));t.appendChild(mk('div','ph','כשזה כבוי, Claude רק קורא')).style.margin='2px 0 0';b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-label','לאפשר ל-Claude לרשום');b.setAttribute('aria-checked',cl.can_write);
+  b.onclick=function(){var v=!cl.can_write;b.classList.toggle('on',v);b.setAttribute('aria-checked',v);clDo(b,{action:'claude_write',on:v})};r.style.marginTop='10px';r.appendChild(t);r.appendChild(b);box.appendChild(r);
+  if(!cl.push)hint(box,'ההתראות כבויות, ולכן לא תגיע התראה כש-Claude רושם משהו. מפעילים אותן בכרטיס "התראות".');
+  lab(box,'מה Claude רשם לאחרונה');
+  if(!cl.writes.length)hint(box,'עוד לא נרשם כלום.');
+  else{var ul=mk('ul','sqG');ul.style.marginTop='0';cl.writes.slice(0,clAll?20:4).forEach(function(x){var li=mk('li'),h=mk('div','sqT',clText(x));h.dir='auto';h.style.marginTop='0';if(x.undone_at)h.style.textDecoration='line-through';li.appendChild(h);li.style.padding='9px 0';
+      li.appendChild(mk('div','ph',bkWhen(x.at)+(x.undone_at?' · בוטל':x.ok?'':' · לא בטוח שנשמר, כדאי לבדוק'))).style.margin='1px 0 0';ul.appendChild(li)});box.appendChild(ul);
+    if(cl.writes.length>4)btn(box,clAll?'פחות':'עוד רישומים',function(){clAll=!clAll;clDraw()})}
+  if(cl.connected||until>Date.now()){var cut=btn(box,'🚫 ניתוק',function(){},'danger');arm(cut,'לחץ שוב לניתוק מיידי',function(){clDo(cut,{action:'claude_cut'},'Claude נותק. הוא כבר לא יכול לקרוא או לרשום.')})}
+  var g=btn(box,(clOpen?'▾':'◂')+' מדריך: חיבור מהאייפון',function(){clOpen=!clOpen;clDraw();var x=$('clGo');if(clOpen&&x)x.scrollIntoView({block:'start',behavior:'smooth'})});g.id='clGo';g.setAttribute('aria-expanded',clOpen);if(clOpen)clGuide(box)}
 /* something was added from outside while the app was open or in the background: the screens load it again */
-async function sqSync(){if(document.hidden||!load('quick_on')||!load('fn_url')||!load('fn_secret'))return;
+async function sqSync(){if(document.hidden||!load('quick_on')&&!load('claude_on')||!load('fn_url')||!load('fn_secret'))return;
   if(document.body.classList.contains('sheet-open')){setTimeout(sqSync,3000);return} /* in the middle of an edit in the expenses screen */
-  try{var r=await api({action:'quick_info'});if(typeof r.active!=='boolean')return;store('quick_on',r.active?'1':'');if(!r.changed||r.changed===load('quick_seen'))return;store('quick_seen',r.changed);
-    dirty.cal=true;if($('v-cal').classList.contains('on'))loadCal();flushExp().then(expStale);homeSum.refresh();syncHist(true)}catch(e){}}
+  var news=false;function isNew(at,k){if(!at||at===load(k))return;store(k,at);news=true}
+  if(load('quick_on'))try{var r=await api({action:'quick_info'});if(typeof r.active==='boolean'){store('quick_on',r.active?'1':'');isNew(r.changed,'quick_seen')}}catch(e){}
+  if(load('claude_on'))try{var c=await api({action:'claude_info'});if(typeof c.can_write==='boolean'){clSet(c);isNew(c.changed,'claude_seen')}}catch(e){}
+  if(!news)return;try{dirty.cal=true;if($('v-cal').classList.contains('on'))loadCal();flushExp().then(expStale);homeSum.refresh();syncHist(true)}catch(e){}}
 document.addEventListener('visibilitychange',function(){if(!document.hidden)sqSync()});
 /* search: from the home screen. The server does the matching, the counts and the sums, and only reads. What was searched is not kept anywhere:
    it lives in `sr` while the screen is open, and goes away with it */

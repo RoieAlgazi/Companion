@@ -1,6 +1,6 @@
 // Quick entry: the closed list of what may be done from outside the app, and the rules around it.
 // It adds an expense, an event or a task, marks a task as done, reads, and takes back the last thing it did. It can not delete, edit or change anything else.
-// Nothing here knows who is asking: siri.ts is the first one that uses it. Every caller has its own `source`,
+// Nothing here knows who is asking: siri.ts and ../claude use it. Every caller has its own `source`,
 // so the hourly limit, the repeated request and the undo of one never touch another.
 // The results are data and not sentences. Something is `added` only after it was read back from the database.
 // deno-lint-ignore-file no-explicit-any
@@ -24,7 +24,7 @@ type Helpers = {
 type Kind = "expense" | "event" | "task" | "tick"; // tick: an open task that was marked as done
 export type Action = { type: Kind; id: string; ok?: boolean };
 export type Write = { type: Kind; args: any }; // the args of a tick are the id and the title of the task
-export type Added = { type: "expense"; name: string; amount: number; account?: string } | { type: "event"; title: string; start_at: string; recur: any }
+export type Added = { type: "expense"; name: string; amount: number; account?: string; note?: string } | { type: "event"; title: string; start_at: string; recur: any }
 	| { type: "task"; title: string; due: string | null; remind_at: string | null; recur: Recur | null } | { type: "tick"; title: string; next: string | null };
 export type Result = {
 	actions: Action[]; // to keep with the request, for the undo
@@ -32,6 +32,7 @@ export type Result = {
 	missing: string[]; // what was asked and is not there
 	unsure: boolean; // nobody knows about the missing ones: they may still be on their way
 	state: any; // the expenses after it, when there was an expense
+	why?: string; // what the tool said when it refused
 };
 export type Undone = { undone: Added } | { refused: "nothing" | "already" | "kind" | "gone"; last?: Kind } | { failed: "still_there" | "unsure" };
 export type Claim = { state: "limit" } | { state: "again"; id: string } | { state: "new"; id: string; ask: any };
@@ -103,16 +104,20 @@ export function quick(h: Helpers, source: string) {
 		// the ids are saved first, so it is always possible to know later what was written
 		fail((await within(sb.from("quick_requests").update({ actions }).eq("id", id), 5000)).error);
 		if (cats.length) await charge();
-		let unsure = false;
+		let unsure = false, why: string | undefined;
 		for (let i = 0; i < l.length && !unsure; i++) {
 			const { type, args: a } = l[i], args = type === "tick" ? {} : Object.fromEntries(FIELDS[type].filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
-			try { if ((await within(type === "tick" ? h.tasks.done(actions[i].id) : h.tool(TOOL[type], args, actions[i].id), 6000) as any)?.error) console.error("quick write", l[i].type); }
+			try {
+				const r = await within(type === "tick" ? h.tasks.done(actions[i].id) : h.tool(TOOL[type], args, actions[i].id), 6000) as any;
+				if (r?.error) { why = r.error; console.error("quick write", l[i].type); }
+			}
 			catch { unsure = true; } // nobody knows if it arrived
 		}
-		return await outcome(actions, unsure, l.map((w) => clip(w.args.note || w.args.title || w.args.category, 40)));
+		const r = await outcome(actions, unsure, l.map((w) => clip(w.args.note || w.args.title || w.args.category, 40)));
+		return why ? { ...r, why } : r;
 	}
 	const categories = (state: any): string[] => h.open(state, Date.now()).months[h.local(Date.now()).date.slice(0, 7)].cats.map((c: any) => c.name);
-	const expense = (e: any): Added => ({ type: "expense", name: e.name, amount: +e.amount, ...(e.acc ? { account: e.acc } : {}) });
+	const expense = (e: any): Added => ({ type: "expense", name: e.name, amount: +e.amount, ...(e.acc ? { account: e.acc } : {}), ...(e.note ? { note: e.note } : {}) });
 	const event = (e: any): Added => ({ type: "event", title: e.title, start_at: e.start_at, recur: e.recur });
 	const task = (t: Task): Added => ({ type: "task", title: t.title, due: t.due, remind_at: t.remind_at, recur: t.recur });
 	const tick = async (t: Task): Promise<Added> => ({ type: "tick", title: t.title, next: t.next_id ? (await h.tasks.get(t.next_id))?.due ?? null : null });
