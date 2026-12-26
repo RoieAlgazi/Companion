@@ -1,6 +1,7 @@
 // Chat history and automatic backups (tables chat_messages and backups).
 import { sb } from "./config.ts";
 import { rows } from "./summary.ts";
+import { taskRows } from "./tasks.ts";
 
 const USER = "me";
 const KEEP = 14;
@@ -70,9 +71,9 @@ export async function snapshot() {
 	fail(error);
 	const set = await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle();
 	fail(set.error);
-	const sums = await rows();
+	const sums = await rows(), tasks = await taskRows();
 	const get = (id: string) => data?.find((r) => r.user_id === id)?.state;
-	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [], notify: set.data?.settings ?? null, summaries: sums };
+	return { events, state: get(USER) ?? null, memories: get("mem")?.items ?? [], notify: set.data?.settings ?? null, summaries: sums, tasks };
 }
 export async function lastSettings() {
 	const { data, error } = await sb.from("backups").select("created_at,settings:data->settings").eq("user_id", USER)
@@ -97,7 +98,7 @@ export async function backup(reason: string, tz: string, settings?: unknown, cle
 	// a server-side backup has no settings of its own, so it keeps the last known ones
 	const set = pickSettings(settings) ?? (await lastSettings()).settings;
 	const info = {
-		events: snap.events.length, memories: snap.memories.length, settings: !!set,
+		events: snap.events.length, memories: snap.memories.length, settings: !!set, tasks: snap.tasks.length,
 		// deno-lint-ignore no-explicit-any
 		expenses: Object.values(snap.state?.months ?? {}).reduce((n: number, m: any) => n + (m?.log?.length ?? 0), 0),
 	};

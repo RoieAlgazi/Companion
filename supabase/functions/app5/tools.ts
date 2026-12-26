@@ -8,6 +8,9 @@ const fd = (name: string, description: string, props: Record<string, unknown> = 
 });
 const ACC_DESC = "מאיפה או לאן הכסף: bank (ברירת המחדל), bit או cash. רק אם המשתמש אמר ביט או מזומן שולחים bit או cash.";
 const REM = S_("NUMBER", "תזכורת: כמה דקות לפני האירוע. 0=בזמן האירוע, 60=שעה, 1440=יום לפני, -1=בלי תזכורת. שולחים רק אם המשתמש ביקש, אחרת חלה ברירת המחדל שלו");
+const TASK_NAME = "המשימה, במילים שהמשתמש אמר", TASK_ID = "רק אם כמה משימות התאימו, שאלת איזו, והמשתמש בחר", DUE_SAID = "YYYY-MM-DD, רק אם המשתמש אמר על איזו משימה מדובר לפי התאריך שלה (\"זאת של מחר\")";
+const REPEAT = "משימה חוזרת: day=כל יום, week=כל שבוע, month=כל חודש. אין אפשרות אחרת", MONTHDAY = "ל-month: היום בחודש, 1 עד 31. בחודש קצר זה היום האחרון שלו";
+const WEEKDAYS = { type: "ARRAY", items: { type: "NUMBER" }, description: "ל-week: הימים, 0=ראשון ... 6=שבת. אפשר כמה" };
 export const DECL = [
 	fd("get_calendar_events", "קריאת אירועים בטווח זמן, בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z (או תאריך בלבד).", { from: S_("STRING"), to: S_("STRING") }, ["from", "to"]),
 	fd("create_calendar_event", "יצירת אירוע (בודד או קבוע). זמנים בשעון מקומי YYYY-MM-DDTHH:MM:00 בלי Z ובלי היסט. start_at/end_at הם המופע הראשון. בחר תמיד icon (אימוג'י אחד מתאים) ו-color מתאים לאירוע.", { title: S_("STRING"), start_at: S_("STRING"), end_at: S_("STRING"), location: S_("STRING"), notes: S_("STRING"), icon: S_("STRING", "אימוג'י אחד, למשל 🏋️"), color: S_("STRING", "purple, blue, orange, green, lavender, red, pink, yellow, teal, gray או hex כמו #5ccb8e"), recurrence: { type: "OBJECT", description: "אירוע חוזר. every=כל כמה יחידות, unit=day/week/month, until=תאריך סיום YYYY-MM-DD (בלי until = לתמיד), weekdays=ימים בשבוע (0=ראשון..6=שבת) ליחידת week.", properties: { every: S_("NUMBER"), unit: S_("STRING"), until: S_("STRING"), weekdays: { type: "ARRAY", items: { type: "NUMBER" } } }, required: ["every", "unit"] }, reminder_minutes: REM }, ["title", "start_at"]),
@@ -33,14 +36,26 @@ export const DECL = [
 	fd("set_wallet", "הכסף של המשתמש, מחולק לבנק, ביט ומזומן. set קובע יתרה (עם account: של המקום הזה; בלי account: של הסך הכולל), add מוסיף או מוריד סכום ממקום מסוים בלי לרשום הוצאה, hide מסתיר ומפסיק לעדכן.", { action: S_("STRING", "set, add או hide"), amount: S_("NUMBER"), account: S_("STRING", "bank, bit או cash") }, ["action"]),
 	fd("move_money", "העברה בין בנק, ביט ומזומן, למשל משיכת מזומן מהבנק. סך הכסף לא משתנה וזו לא הוצאה.", { from: S_("STRING", "bank, bit או cash"), to: S_("STRING", "bank, bit או cash"), amount: S_("NUMBER") }, ["from", "to", "amount"]),
 	fd("reset_month", "איפוס כל הוצאות החודש. confirmed=true רק אחרי אישור שני מפורש מהמשתמש.", { month: S_("STRING"), confirmed: S_("BOOLEAN") }, ["confirmed"]),
-	fd("manage_notifications", "התראות לטלפון. get מציג את ההגדרות ואם ההתראות פעילות, update משנה רק את השדות שנשלחו, test שולח עכשיו התראת בדיקה לטלפון. אי אפשר להפעיל או לכבות מכאן את ההתראות במכשיר עצמו: זה רק בפרופיל. תזכורת לאירוע אחד משנים ב-update_calendar_event.", {
+	fd("manage_notifications", "התראות לטלפון. get מציג את ההגדרות ואם ההתראות פעילות, update משנה רק את השדות שנשלחו, test שולח עכשיו התראת בדיקה לטלפון. אי אפשר להפעיל או לכבות מכאן את ההתראות במכשיר עצמו: זה רק בפרופיל. תזכורת לאירוע אחד משנים ב-update_calendar_event, ותזכורת למשימה ב-update_task.", {
 		action: S_("STRING", "get, update או test"), event_reminders: S_("BOOLEAN", "תזכורות לאירועים"), default_reminder_minutes: S_("NUMBER", "ברירת המחדל לכל האירועים: כמה דקות לפני, 0 עד 1440"),
 		budget_percent_alert: S_("BOOLEAN", "התראה כשקטגוריה מגיעה לאחוז שנבחר מהתקרה"), budget_percent: S_("NUMBER", "האחוז, מספר שלם מ-1 עד 99"), budget_over_alert: S_("BOOLEAN", "התראה כשקטגוריה עוברת את התקרה"),
-		recurring_expenses: S_("BOOLEAN", "התראה יום לפני הוצאה קבועה"), morning_summary: S_("BOOLEAN", "תקציר בוקר"), morning_time: S_("STRING", "שעת תקציר הבוקר, HH:MM"),
+		recurring_expenses: S_("BOOLEAN", "התראה יום לפני הוצאה קבועה"), morning_summary: S_("BOOLEAN", "תקציר בוקר"), morning_time: S_("STRING", "שעת תקציר הבוקר, HH:MM"), morning_tasks: S_("BOOLEAN", "המשימות של היום ואלה שבאיחור בתוך תקציר הבוקר"),
 		weekly_summary: S_("BOOLEAN", "סיכום שבועי"), weekly_day: S_("NUMBER", "היום של הסיכום השבועי, 0=ראשון ... 6=שבת"), weekly_time: S_("STRING", "שעת הסיכום השבועי, HH:MM"),
 		monthly_summary: S_("BOOLEAN", "סיכום חודשי, ב-1 בחודש"), monthly_time: S_("STRING", "שעת הסיכום החודשי, HH:MM"),
 		quiet_from: S_("STRING", "תחילת שעות השקט, HH:MM"), quiet_to: S_("STRING", "סוף שעות השקט, HH:MM"), show_amounts: S_("BOOLEAN", "הצגת סכומים במסך הנעילה"),
 	}, ["action"]),
+	fd("add_task", "הוספת משימה: דבר לעשות בלי שעה קבועה (לקנות חלב, להתקשר למוסך). דבר שקורה בשעה מסוימת, כמו אימון או פגישה, הוא create_calendar_event.", {
+		title: S_("STRING", "שם קצר, בלי היום והשעה"), due: S_("STRING", "תאריך יעד YYYY-MM-DD. רק אם המשתמש אמר מתי"), remind_at: S_("STRING", "תזכורת לטלפון, YYYY-MM-DDTHH:MM:00 בשעון מקומי. רק אם המשתמש ביקש שעה"),
+		notes: S_("STRING"), icon: S_("STRING", "אימוג'י אחד מתאים"), repeat: S_("STRING", REPEAT), repeat_weekdays: WEEKDAYS, repeat_month_day: S_("NUMBER", MONTHDAY),
+	}, ["title"]),
+	fd("list_tasks", "קריאת המשימות.", { when: S_("STRING", "today=להיום ובאיחור, tomorrow=למחר, week=עד סוף השבוע ובאיחור, late=רק באיחור, all=כל הפתוחות (ברירת המחדל), done=בוצעו ב-30 הימים האחרונים") }),
+	fd("update_task", "שינוי משימה פתוחה. שולחים רק מה שמשתנה. תאריך חדש מזיז איתו גם את התזכורת.", {
+		name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID), due_said: S_("STRING", DUE_SAID), new_title: S_("STRING", "רק בשינוי שם"), due: S_("STRING", "תאריך יעד חדש YYYY-MM-DD"), remove_due: S_("BOOLEAN", "true = בלי תאריך"),
+		remind_at: S_("STRING", "תזכורת חדשה, YYYY-MM-DDTHH:MM:00 בשעון מקומי"), remove_reminder: S_("BOOLEAN", "true = בלי תזכורת"), notes: S_("STRING"), icon: S_("STRING"), repeat: S_("STRING", REPEAT + ". none מבטל חזרה"), repeat_weekdays: WEEKDAYS, repeat_month_day: S_("NUMBER", MONTHDAY),
+	}, ["name"]),
+	fd("complete_task", "סימון משימה כבוצעה. במשימה חוזרת נוצרת הפעם הבאה (next_time).", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID), due_said: S_("STRING", DUE_SAID) }, ["name"]),
+	fd("reopen_task", "החזרת משימה שסומנה כבוצעה לרשימה.", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID) }, ["name"]),
+	fd("delete_task", "מחיקת משימה. confirmed=true רק אחרי ששאלת והמשתמש אישר במפורש בהודעה נפרדת. במשימה חוזרת נמחקות גם הפעמים הבאות. דבר שנעשה מסמנים עם complete_task, לא מוחקים.", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID), due_said: S_("STRING", DUE_SAID), confirmed: S_("BOOLEAN") }, ["name", "confirmed"]),
 	fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
 ];
 
@@ -53,11 +68,12 @@ export const STEP: Record<string, string> = {
 	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
 	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", get_period_summary: "מכין סיכום", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
 	manage_recurring: "מסתכל על ההוצאות הקבועות", create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
-	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", save_memory: "שומר לזיכרון",
+	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", add_task: "מוסיף משימה", list_tasks: "מסתכל על המשימות", update_task: "מעדכן משימה", complete_task: "מסמן משימה", reopen_task: "מחזיר משימה", delete_task: "מוחק משימה", save_memory: "שומר לזיכרון",
 };
 // what the tool really returned, written by code and not by the model
 export function stepResult(name: string, r: any): string {
-	if (r?.error) return /אישור/.test(r.error) ? "צריך אישור ממך" : "לא הסתדר";
+	if (r?.choices) return r.choices.length > 1 ? "כמה משימות מתאימות" : "צריך לוודא איתך";
+	if (r?.error) return /אישור|אישר/.test(r.error) ? "צריך אישור ממך" : "לא הסתדר";
 	switch (name) {
 		case "get_calendar_events": { const n = r.events.length; return !n ? "אין אירועים" : n === 1 ? "אירוע אחד: " + clip(r.events[0].title, 40) : `${n} אירועים`; }
 		case "create_calendar_event": return "נקבע: " + clip(r.created?.title, 40);
@@ -72,6 +88,12 @@ export function stepResult(name: string, r: any): string {
 		case "add_expense": return `${r.category}: ${r.category_total}${r.cap ? ` מתוך ${r.cap}` : ""} ₪`;
 		case "manage_recurring": return r.items ? (r.items.length === 1 ? "הוצאה קבועה אחת" : `${r.items.length} הוצאות קבועות`) : r.deleted ? "נמחק: " + clip(r.deleted, 40) : `${clip(r.item.name, 40)}: ${r.item.amount} ₪`;
 		case "manage_notifications": return r.sent ? "התראת הבדיקה נשלחה" : r.updated ? "ההגדרות נשמרו" : r.active_on_a_phone ? "ההתראות פעילות" : "ההתראות לא פעילות";
+		case "add_task": return "נוספה: " + clip(r.added.title, 40);
+		case "list_tasks": return !r.count ? "אין משימות" : r.count === 1 ? "משימה אחת" : `${r.count} משימות`;
+		case "update_task": return "עודכנה: " + clip(r.updated.title, 40);
+		case "complete_task": return "סומנה: " + clip(r.completed.title, 40);
+		case "reopen_task": return "הוחזרה: " + clip(r.reopened.title, 40);
+		case "delete_task": return "נמחקה: " + clip(r.deleted.title, 40);
 		case "log_separate": return `${r.name}: ${r.balance} ₪`;
 	}
 	return "בוצע";

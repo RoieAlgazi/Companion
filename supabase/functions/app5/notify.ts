@@ -4,6 +4,7 @@
 import { sb } from "./config.ts";
 import { clip } from "./tools.ts";
 import { monthName } from "./summary.ts";
+import type { Task } from "./tasks.ts";
 import { publicKey, readSub, send, type Sub } from "./push.ts";
 
 type Helpers = {
@@ -19,21 +20,28 @@ type Helpers = {
 	version: () => Promise<number>;
 	open: (state: any, now: number) => any; // a copy of the expenses with this month open and what is due charged. Never saved
 	recurring: (S: any, now: number) => { id: string; name: string; amount: number; category: string; next_charge: string | null }[];
+	tasks: {
+		forToday: (now: number) => Promise<{ today: Task[]; late: Task[] } | null>;
+		reminders: (now: number, since: number) => Promise<Task[]>; // open tasks whose reminder is due now
+		still: (t: Task) => Promise<boolean>;
+	};
 	summary: (kind: "week" | "month", period: string, now: number) => Promise<any>; // the same numbers as the summary screen, and it is saved
 };
 type Note = {
 	keys: string[]; // written to push_sent before sending
 	also?: string[]; // written after it was sent: what this one makes needless
-	title: string; body: string; go: "cal" | "exp" | "home" | "week" | "month"; date?: string; ttl: number; urgent?: boolean;
+	title: string; body: string; go: "cal" | "exp" | "home" | "week" | "month" | "task";
+	date?: string; // for a task it is the id of the task: sw.js passes only go and date
+	ttl: number; urgent?: boolean;
 };
 
 const USER = "me", MIN = 60000, DAY = 1440;
-const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, lead: 30, morningAt: "08:00", weekly: true, weeklyDay: 6, weeklyAt: "20:00", monthly: true, monthlyAt: "09:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
+const DEF = { events: true, near: true, over: true, pct: 80, rec: true, morning: true, tasks: true, lead: 30, morningAt: "08:00", weekly: true, weeklyDay: 6, weeklyAt: "20:00", monthly: true, monthlyAt: "09:00", qFrom: "23:00", qTo: "07:00", show: true, cur: "₪", h24: true };
 type Settings = typeof DEF;
 // the names of the settings in the bot's tool
 const BOT: Record<string, keyof Settings> = {
 	event_reminders: "events", default_reminder_minutes: "lead", budget_percent_alert: "near", budget_percent: "pct", budget_over_alert: "over",
-	recurring_expenses: "rec", morning_summary: "morning", morning_time: "morningAt", weekly_summary: "weekly", weekly_day: "weeklyDay", weekly_time: "weeklyAt",
+	recurring_expenses: "rec", morning_summary: "morning", morning_time: "morningAt", morning_tasks: "tasks", weekly_summary: "weekly", weekly_day: "weeklyDay", weekly_time: "weeklyAt",
 	monthly_summary: "monthly", monthly_time: "monthlyAt", quiet_from: "qFrom", quiet_to: "qTo", show_amounts: "show",
 };
 const REC_AT = "10:00", LATE = 120; // the morning summary may be up to two hours late
@@ -50,7 +58,7 @@ export function leadText(m: number) {
 
 export function clean(raw: any, base: Settings = DEF): Settings {
 	const o: any = { ...base }, r = raw && typeof raw === "object" ? raw : {};
-	for (const k of ["events", "near", "over", "rec", "morning", "weekly", "monthly", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
+	for (const k of ["events", "near", "over", "rec", "morning", "tasks", "weekly", "monthly", "show", "h24"]) if (typeof r[k] === "boolean") o[k] = r[k];
 	for (const k of ["morningAt", "weeklyAt", "monthlyAt", "qFrom", "qTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])) o[k] = r[k];
 	const l = reminderOf(r.lead ?? null);
 	if (l !== null && l >= 0) o.lead = l;
@@ -163,6 +171,9 @@ export function notify(h: Helpers) {
 		}
 		const all = [...timed, ...whole], n = all.length;
 		const lines = [!n ? "אין אירועים היום." : `${n === 1 ? "אירוע אחד היום" : `${n} אירועים היום`}: ${all.slice(0, 5).join(", ")}${n > 5 ? ` ועוד ${n - 5}` : ""}.`];
+		const todo = s.tasks ? await h.tasks.forToday(now) : null;
+		for (const [l, one, many] of todo ? [[todo.today, "משימה אחת להיום", "משימות להיום"], [todo.late, "משימה אחת באיחור", "משימות באיחור"]] as const : [])
+			if (l.length) lines.push(`${l.length === 1 ? one : `${l.length} ${many}`}: ${l.slice(0, 3).map((t) => name(t.title, 40)).join(", ")}${l.length > 3 ? ` ועוד ${l.length - 3}` : ""}.`);
 		if (Object.keys(state?.months ?? {}).length) {
 			const m = h.money(h.open(state, now), today);
 			if (!s.show) { if (m.kind === "over") lines.push("כדאי לבדוק את התקציב החודשי."); }
@@ -189,6 +200,7 @@ export function notify(h: Helpers) {
 		if (p.kind === "ok") lines.push(p.days ? `הקצב מתאים לתקציב: בערך ${sum(s, p.per_day)} ליום עד סוף החודש.` : "החודש נגמר בתוך התקציב.");
 		else if (p.kind === "fast") lines.push(`הקצב קצת מהיר: נשארו בערך ${sum(s, p.per_day)} ליום עד סוף החודש.`);
 		else if (p.kind === "over") lines.push(`החודש עברת את התקציב ב-${sum(s, p.amount)}.`);
+		if (d.tasks_done) lines.push(d.tasks_done === 1 ? "בוצעה משימה אחת." : `בוצעו ${d.tasks_done} משימות.`);
 		return [{ keys: [`week:${period}`], title: "הסיכום השבועי מוכן", body: s.show ? lines.join("\n") : "אפשר לפתוח ולראות איך עבר השבוע.", go: "week", date: period, ttl: 12 * 3600 }];
 	}
 	async function monthNote(s: Settings, _state: any, now: number, day: string, since?: number): Promise<Note[]> {
@@ -263,7 +275,7 @@ export function notify(h: Helpers) {
 				if (!sub || !device) return { error: "הרישום להתראות לא תקין" };
 				const s = clean(b.settings, (await row()).s);
 				await baseline(s, now);
-				await store(s, { since: Object.fromEntries(KINDS.map((k) => [k, now])) });
+				await store(s, { since: { ...Object.fromEntries(KINDS.map((k) => [k, now])), on: now } });
 				fail((await sb.from("push_subscriptions").upsert({ user_id: USER, device, ...sub, created_at: new Date(now).toISOString() })).error);
 				break;
 			}
@@ -345,6 +357,11 @@ export function notify(h: Helpers) {
 				fail(error);
 				if (!data!.length) await deliver(n); // otherwise this occurrence had a reminder already, with another lead time
 			}
+		}
+		// an hour that was asked for a task: also in the quiet hours, and it has no switch of its own
+		for (const t of await h.tasks.reminders(now, r.meta.since?.on ?? 0)) {
+			const at = Date.parse(t.remind_at!), day = t.due && t.due < today ? "המשימה באיחור" : t.due && t.due > today ? `לביצוע עד ${t.due.slice(8)}.${t.due.slice(5, 7)}` : "משימה להיום";
+			if (await h.tasks.still(t)) await deliver({ keys: [`task:${t.id}:${new Date(at).toISOString()}`], title: `תזכורת: ${name(t.title)}`, body: t.notes ? name(t.notes, 120) : day, go: "task", date: t.id, ttl: 6 * 3600, urgent: true });
 		}
 		if (isQuiet(s, hhmm)) return { sent };
 

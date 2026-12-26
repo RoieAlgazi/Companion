@@ -6,6 +6,7 @@
 import { CORS, gemini, sb } from "./config.ts";
 import { historyAdd } from "./store.ts";
 import { type Action, type Added, fail, type Quick, READS, type Result, within, type Write } from "./quick.ts";
+import type { Task } from "./tasks.ts";
 import { clip, DECL } from "./tools.ts";
 
 type Helpers = {
@@ -15,7 +16,7 @@ type Helpers = {
 	addDays: (date: string, n: number) => string;
 	toMs: (v: any) => number; // the model's local time -> ms
 };
-const UNDO_SAID = /^(?:בבקשה )?(?:תבטלי?|בטלי?|לבטל|תמחקי?|מחקי?) (?:לי )?(?:את )?(?:(זה)|האחרון|האחרונה|הדבר האחרון|הפעולה האחרונה|הרישום האחרון|(ההוצאה האחרונה)|(האירוע האחרון))(?: בבקשה)?$/;
+const UNDO_SAID = /^(?:בבקשה )?(?:תבטלי?|בטלי?|לבטל|תמחקי?|מחקי?) (?:לי )?(?:את )?(?:(זה)|האחרון|האחרונה|הדבר האחרון|הפעולה האחרונה|הרישום האחרון|(ההוצאה האחרונה)|(האירוע האחרון)|(המשימה האחרונה|הסימון|הסימון האחרון))(?: בבקשה)?$/;
 type Turn = { said?: string; asked?: string };
 type Ask = { turns: Turn[]; at: number };
 type Out = { reply: string; ask?: Ask | null; actions?: Action[] };
@@ -126,8 +127,8 @@ const TODAY = { name: "get_money_for_today", description: "כמה כסף נשא�
 const ASKING = { name: "ask_user", description: "שאלה קצרה אחת, כשחסר פרט שבלעדיו אי אפשר לרשום או לענות.", parameters: { type: "OBJECT", properties: { question: str("שאלה אחת קצרה בעברית, שמסתיימת בסימן שאלה") }, required: ["question"] } };
 const REPLY = { name: "reply", description: "התשובה הסופית לשאלה, אחרי שהנתונים הגיעו מהכלים.", parameters: { type: "OBJECT", properties: { text: str("עד שני משפטים קצרים להקראה בקול") }, required: ["text"] } };
 const PLACE: Record<string, string> = { calendar: "במסך היומן", expenses: "במסך ההוצאות", profile: "בפרופיל", other: "" };
-const APP = { name: "only_in_app", description: "בקשה שאסור לבצע מכאן: כל מחיקה, עריכה, שינוי, איפוס, משכורת, תקרה, קופה, יתרה, העברה, הוצאה קבועה, קטגוריה חדשה, נושא נפרד כמו פוקר, החזר או הורדת סכום, הגדרות, התראות, זיכרון.", parameters: { type: "OBJECT", properties: { place: { type: "STRING", enum: Object.keys(PLACE), description: "איפה עושים את זה באפליקציה. calendar: אירועים. expenses: הוצאות, קטגוריות, משכורת, תקרות, קופות, יתרות, איפוס חודש. profile: הוצאות קבועות, התראות, הגדרות, זיכרון" } }, required: ["place"] } };
-const UNDO = { name: "undo_last", description: "ביטול הדבר האחרון שנוסף מכאן. רק כשהמשתמש מבקש לבטל את הפעולה האחרונה, בלי לתאר משהו מסוים אחר.", parameters: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["any", "expense", "event"], description: "expense או event רק אם המשתמש אמר הוצאה או אירוע" } } } };
+const APP = { name: "only_in_app", description: "בקשה שאסור לבצע מכאן: כל מחיקה, עריכה, שינוי (גם של משימה), החזרת משימה שבוצעה, איפוס, משכורת, תקרה, קופה, יתרה, העברה, הוצאה קבועה, קטגוריה חדשה, נושא נפרד כמו פוקר, החזר או הורדת סכום, הגדרות, התראות, זיכרון.", parameters: { type: "OBJECT", properties: { place: { type: "STRING", enum: Object.keys(PLACE), description: "איפה עושים את זה באפליקציה. calendar: אירועים ומשימות. expenses: הוצאות, קטגוריות, משכורת, תקרות, קופות, יתרות, איפוס חודש. profile: הוצאות קבועות, התראות, הגדרות, זיכרון" } }, required: ["place"] } };
+const UNDO = { name: "undo_last", description: "ביטול הדבר האחרון שנוסף או סומן מכאן. רק כשהמשתמש מבקש לבטל את הפעולה האחרונה, בלי לתאר משהו מסוים אחר.", parameters: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["any", "expense", "event", "task"], description: "expense, event או task רק אם המשתמש אמר הוצאה, אירוע או משימה" } } } };
 function writeTools(cats: string[]) {
 	const e = bareTool("add_expense"), c = bareTool("create_calendar_event"), p = e.parameters.properties, q = c.parameters.properties;
 	e.description = "רישום הוצאה אחת שכבר קרתה. כמה הוצאות במשפט = קריאה נפרדת לכל אחת, באותה תשובה.";
@@ -135,8 +136,15 @@ function writeTools(cats: string[]) {
 	q.all_day = { type: "BOOLEAN", description: "true רק אם המשתמש אמר שזה כל היום או בלי שעה" };
 	q.end_at = str("רק אם המשתמש אמר מתי נגמר או כמה זמן");
 	delete q.notes;
-	return [e, c];
+	const t = bareTool("add_task"), d = bareTool("complete_task"), x = d.parameters.properties;
+	delete t.parameters.properties.notes;
+	d.description = "סימון משימה אחת שברשימה כבוצעה, כשהמשתמש אומר שסיים או עשה אותה, או מבקש לסמן.";
+	x.name = str("שם המשימה כמו שנאמר, בלי מילים כמו סיימתי או תסמן");
+	x.which = { type: "NUMBER", description: "רק אם שאלת איזו משימה, והמשתמש ענה לפי המקום ברשימה: 1 הראשונה, 2 השנייה" };
+	delete x.id;
+	return [e, c, t, d];
 }
+const LIST = (() => { const d = bareTool("list_tasks"), w = d.parameters.properties.when; w.enum = ["today", "tomorrow", "week", "late", "all"]; w.description = w.description.replace(/, done=.*$/, ""); d.parameters.required = ["when"]; return d; })();
 
 function prompt(now: number, h: Helpers, cats: string[]) {
 	const p = h.local(now), days = Array.from({ length: 15 }, (_, i) => h.addDays(p.date, i)).map((d, i) => `${i === 0 ? "היום, " : i === 1 ? "מחר, " : i === 2 ? "מחרתיים, " : ""}יום ${DAYS[weekday(d)]} ${d}`).join("\n");
@@ -149,8 +157,11 @@ ${days}
 מה עושים:
 - הוצאה שכבר קרתה ("קפה 14 שקלים", "תדלקתי ב-150 במזומן") = add_expense. account רק אם אמר מזומן או ביט. מספר ליד מוצר הוא הסכום.
 - אירוע עתידי ("אימון מחר בשש בערב") = create_calendar_event. title קצר, בלי היום והשעה.
+- דבר לעשות בלי שעה שבה הוא קורה ("תזכיר לי לקנות חלב", "תוסיף משימה לשלם ארנונה עד יום חמישי") = add_task. "תזכיר לי ב-17:00 להתקשר למוסך" = add_task עם remind_at, כי זו שעת התזכורת. דבר שקורה בשעה מסוימת (אימון, פגישה, תור) הוא create_calendar_event. אם לא ברור אם זה אירוע או משימה, שאל. במשימה לא חייבים יום או שעה, אז אל תשאל עליהם.
+- "סיימתי את...", "עשיתי את...", "תסמן ש..." על משימה = complete_task. אם נאמר מחיר, זו הוצאה.
+- "מה המשימות שלי?" = list_tasks.
 - כמה דברים במשפט: קרא לכל הכלים המתאימים יחד, באותה תשובה.
-- שאלה על היומן, התקציב, קנייה או סיכום = הכלי שקורא את הנתונים, ואחריו reply. "כמה נשאר לי היום?" = get_money_for_today.
+- שאלה על היומן, המשימות, התקציב, קנייה או סיכום = הכלי שקורא את הנתונים, ואחריו reply. "כמה נשאר לי היום?" = get_money_for_today.
 - "כדאי לי לקנות...?" = check_purchase, ואף פעם לא add_expense. אם לא נאמר מחיר, שאל כמה זה עולה. אל תשאל שאלות נוספות.
 - ביטול הפעולה האחרונה = undo_last. כל בקשה אחרת למחוק, לערוך או לשנות = only_in_app.
 - שיחה רגילה או משפט לא ברור = reply קצר, או ask_user.
@@ -192,7 +203,7 @@ export function siri(h: Helpers, Q: Quick) {
 			if (req.method !== "POST") return text("הבקשה חייבת להיות מסוג POST. " + NOTHING + ".", 405);
 			const key = req.headers.get("x-orion-key")?.trim() ?? "", raw = (await req.text()).slice(0, 8001);
 			const denied = () => text(`המפתח לא נכון או שבוטל, ו${NOTHING}. אפשר ליצור מפתח חדש בפרופיל של Orion.`, 401);
-			if (!/^orion_[\w-]{43}$/.test(key)) return denied();
+			if (!/^orion_[\w-]{43}$/.test(key)) return key.toLowerCase() === "x-orion-key" ? text(`בכותרת כתוב x-orion-key בשני הצדדים, ו${NOTHING}. ב-Key נשאר x-orion-key, וב-Value מדביקים את המפתח.`, 401) : denied();
 			let b: any = null;
 			try { b = JSON.parse(raw); } catch { /* answered below */ }
 			const other = b && typeof b === "object" && "action" in b, said = typeof b?.text === "string" ? clip(b.text, 500) : "", norm = words(said);
@@ -205,6 +216,7 @@ export function siri(h: Helpers, Q: Quick) {
 			if (data.state === "limit") return text(`הגעת למגבלה של ${LIMIT} בקשות בשעה, ו${NOTHING}. נסה שוב מאוחר יותר.`, 429);
 			if (other) return text(`המפתח הזה מתאים רק לרישום מהיר. ${NOTHING}.`, 403);
 			if (test) return text(`החיבור עובד. ${NOTHING}.`);
+			if (!norm && !("text" in (b ?? {})) && swapped(b)) return text(`בגוף הבקשה השם והתוכן התחלפו, ו${NOTHING}. בצד של Key כותבים text, ובצד של Value בוחרים את Dictated Text.`, 400);
 			if (!norm) return text(typeof b?.text === "string" ? `לא שמעתי כלום, ו${NOTHING}.` : `לא קיבלתי את המשפט, ו${NOTHING}. בקיצור צריך להיות שדה בשם text.`, typeof b?.text === "string" ? 200 : 400);
 			if (data.state === "again") return text(await again(data.id, from).catch(() => "לא הצלחתי לוודא אם זה נרשם. כדאי לבדוק באפליקציה לפני שאומרים שוב."));
 			return text(await first(data.id, said, data.ask, from));
@@ -212,6 +224,21 @@ export function siri(h: Helpers, Q: Quick) {
 			console.error("quick", (e as Error).message);
 			return text(`השרת לא זמין כרגע, ו${NOTHING}. נסה שוב בעוד רגע.`, 500);
 		}
+	}
+	const swapped = (b: any) => !!b && typeof b === "object" && Object.values(b).some((v) => typeof v === "string" && v.trim().toLowerCase() === "text");
+	// A request without the header of the key and without the app's password. When it looks like the shortcut, it is told what is missing.
+	// The words are fixed: nothing is read from the database, and nothing of what was sent is repeated. Otherwise null, and the usual refusal
+	async function lost(req: Request): Promise<Response | null> {
+		if (req.method !== "POST" || req.headers.has("x-app-secret")) return null;
+		const turned = [...req.headers].some(([k, v]) => v.trim().toLowerCase() === "x-orion-key" || /^orion_[\w-]{20,}$/i.test(k));
+		let ours = turned || /shortcut/i.test(req.headers.get("user-agent") ?? "");
+		if (!ours && +(req.headers.get("content-length") ?? 1e9) <= 8000) {
+			const b = await req.json().catch(() => null);
+			ours = !!b && typeof b === "object" && !("action" in b) && !("messages" in b) && (typeof b.text === "string" || swapped(b));
+		}
+		if (!ours) return null;
+		return text(turned ? `בכותרת של הקיצור השם והתוכן התחלפו, ו${NOTHING}. בצד של Key כותבים x-orion-key, ובצד של Value מדביקים את המפתח.`
+			: `הבקשה הגיעה בלי המפתח, ו${NOTHING}. בקיצור, תחת Headers, צריך שורה אחת: ב-Key כותבים x-orion-key, וב-Value מדביקים את המפתח.`, 401);
 	}
 	// the same sentence again: the same answer, also when the first one is still being worked on
 	async function again(id: string, from: number): Promise<string> {
@@ -266,14 +293,14 @@ export function siri(h: Helpers, Q: Quick) {
 		const norm = words(said);
 		if (ask && /^(לא משנה|עזוב|עזבי|עזוב את זה|ביטול|תבטלי?|בטלי?|תבטל את זה|בטל את זה|תשכח מזה|שכח מזה|לא צריך)$/.test(norm)) return { reply: `בסדר, ${NOTHING}.` };
 		const simple = norm.match(UNDO_SAID);
-		if (simple) return { reply: await undo(id, simple[2] ? "expense" : simple[3] ? "event" : "any") };
+		if (simple) return { reply: await undo(id, simple[2] ? "expense" : simple[3] ? "event" : simple[4] ? "task" : "any") };
 
 		let turns: Turn[] = [...(ask?.turns ?? []), { said }], heard = turns.map((t) => t.said ?? "").join(" . ");
 		const cats = Q.categories(await within(Q.state(), 5000));
 		const sys = { parts: [{ text: prompt(from, h, cats) }] }, W = cats.length ? writeTools(cats) : writeTools(["אין"]), asker = structuredClone(ASKING) as any;
 		if (ask) for (const d of [...W, asker]) d.parameters.properties.answers = { type: "BOOLEAN", description: "true אם המשפט האחרון עונה על השאלה ששאלת, גם במילה אחת או במספר. false רק אם הוא בקשה חדשה שלא קשורה אליה" };
 		const contents: any[] = turns.map((t) => t.said !== undefined ? { role: "user", parts: [{ text: t.said }] } : { role: "model", parts: [{ text: t.asked }] });
-		const reads = [...READS.map(bareTool), TODAY];
+		const reads = [...READS.map((n) => n === LIST.name ? LIST : bareTool(n)), TODAY];
 		let read = false, fixed = false, app = "", done = null as { text: string; actions: Action[]; tail: string } | null;
 
 		for (let i = 0; i < 4; i++) {
@@ -285,7 +312,7 @@ export function siri(h: Helpers, Q: Quick) {
 			const calls: { name: string; args: any }[] = parts.filter((p) => p.functionCall).map((p) => ({ name: p.functionCall.name as string, args: p.functionCall.args ?? {} })).filter((c) => tools.some((t) => t.name === c.name));
 			const of = (...n: string[]) => calls.filter((c) => n.includes(c.name));
 			const back = (f: (name: string) => any) => { contents.push({ role: "model", parts }, { role: "user", parts: parts.filter((p) => p.functionCall).map((p) => ({ functionResponse: { name: p.functionCall.name, response: { result: f(p.functionCall.name) } } })) }); };
-			const writes = of("add_expense", "create_calendar_event"), asking = of("ask_user")[0], looks = calls.filter((c) => reads.some((r) => r.name === c.name));
+			const writes = of("add_expense", "create_calendar_event", "add_task", "complete_task"), asking = of("ask_user")[0], looks = calls.filter((c) => reads.some((r) => r.name === c.name));
 
 			if (calls.some((c) => c.args.answers === false)) { turns = [{ said }]; heard = said; } // what was said before does not count any more
 			if (!calls.length && parts.some((p) => p.functionCall)) { back(() => ({ error: "הכלי הזה לא זמין כאן" })); continue; }
@@ -294,7 +321,9 @@ export function siri(h: Helpers, Q: Quick) {
 				return question(String(asking.args.question ?? ""), turns, writes.length > 0);
 			}
 			if (writes.length || of("undo_last").length) {
-				const w = check(writes, heard, cats, from);
+				const todo = of("complete_task").length ? await within(Q.tasks.open(), 5000) : [];
+				const w = check(writes, heard, cats, from, todo, turns.some((t) => t.asked));
+				if ("say" in w) return { reply: w.say };
 				if ("ask" in w) return question(w.ask, turns, writes.length > 1);
 				if ("fix" in w) {
 					if (fixed) return question("לא הייתי בטוח ביום ובשעה, מתי בדיוק?", turns);
@@ -315,6 +344,7 @@ export function siri(h: Helpers, Q: Quick) {
 				read = true;
 				// this one is worded here, so the answer is faster and exact
 				if (looks.length === 1 && looks[0].name === TODAY.name && !done) return { reply: await todayText(true) };
+				if (looks.length === 1 && looks[0].name === LIST.name && !done) return { reply: await tasksText(looks[0].args.when) };
 				if (looks.every((l) => l.name === TODAY.name) && done) return { reply: done.text + (done.tail || " " + await todayText().catch(() => "")), actions: done.actions };
 				const res = new Map<string, any[]>();
 				try {
@@ -351,10 +381,10 @@ export function siri(h: Helpers, Q: Quick) {
 		throw new Error("too many rounds");
 	}
 	// only the code may say that something was done
-	const claims = (t: string) => /(^|[^\p{L}])(נרשם|נרשמה|נרשמו|רשמתי|נוסף|נוספה|נוספו|הוספתי|נקבע|נקבעה|קבעתי|בוטל|בוטלה|ביטלתי|נמחק|נמחקה|מחקתי|עודכן|עודכנה|עדכנתי|שיניתי|איפסתי|שמרתי|נשמר)(?!\p{L})/u.test(t.replace(/(לא|עוד לא|טרם) \p{L}+/gu, ""));
+	const claims = (t: string) => /(^|[^\p{L}])(נרשם|נרשמה|נרשמו|רשמתי|נוסף|נוספה|נוספו|הוספתי|נקבע|נקבעה|קבעתי|בוטל|בוטלה|ביטלתי|נמחק|נמחקה|מחקתי|עודכן|עודכנה|עדכנתי|שיניתי|איפסתי|שמרתי|נשמר|סומן|סומנה|סומנו|סימנתי)(?!\p{L})/u.test(t.replace(/(לא|עוד לא|טרם) \p{L}+/gu, ""));
 
 	// ---------- is it all really there? ----------
-	function check(calls: { name: string; args: any }[], heard: string, cats: string[], now: number): Write[] | { ask: string } | { fix: string } {
+	function check(calls: { name: string; args: any }[], heard: string, cats: string[], now: number, todo: Task[], asked: boolean): Write[] | { ask: string } | { fix: string } | { say: string } {
 		const out: Write[] = [], events = calls.filter((c) => c.name === "create_calendar_event").length, many = /(^| )(פעמיים|שני|שתי|שניים|שתיים|כל אחד|כל אחת|\d+)( |$)/;
 		for (const c of calls) {
 			const a = c.args;
@@ -366,6 +396,19 @@ export function siri(h: Helpers, Q: Quick) {
 				// the same call twice by mistake
 				if (out.some((o) => JSON.stringify(o.args) === JSON.stringify(args)) && !many.test(words(heard).replace(String(amount), ""))) continue;
 				out.push({ type: "expense", args });
+			} else if (c.name === "complete_task") {
+				const m = Q.tasks.match(todo, a.name), day = m.list.filter((t) => t.due === a.due_said);
+				let l = day.length ? day : m.list;
+				if (!l.length) return { say: `לא מצאתי משימה פתוחה בשם ${title(a.name)}, ושום דבר לא סומן.` };
+				if (l.length > 1 && asked && l[a.which - 1]) l = [l[a.which - 1]];
+				const say = (t: Task) => title(t.title) + (t.due ? " " + dayText(t.due) : "");
+				if (l.length > 1) return { ask: `לאיזו משימה התכוונת: ${l.slice(0, 4).map(say).join(", או ")}?` };
+				if (!m.sure) return { ask: `התכוונת למשימה ${say(l[0])}?` };
+				if (!out.some((o) => o.args.id === l[0].id)) out.push({ type: "tick", args: { id: l[0].id, title: l[0].title } });
+			} else if (c.name === "add_task") {
+				const w = taskCheck(a, heard, now, calls.length === 1);
+				if (!("type" in w)) return w;
+				if (!out.some((o) => JSON.stringify(o.args) === JSON.stringify(w.args))) out.push(w);
 			} else {
 				const title = clip(a.title, 120), start = h.toMs(a.start_at);
 				if (!title) return { ask: "מה לקבוע ביומן?" };
@@ -383,20 +426,57 @@ export function siri(h: Helpers, Q: Quick) {
 		return out;
 	}
 
+	// A task needs only a name. The day and the hour of the reminder are kept only when they were really said, by the same checks as an event
+	function taskCheck(a: any, heard: string, now: number, alone: boolean): Write | { ask: string } | { fix: string } {
+		const name = clip(a.title, 120), t = ` ${words(heard)} `, day = DAY_SAID.test(t), today = h.local(now).date;
+		if (!name) return { ask: "מה המשימה?" };
+		const args: any = { title: name, ...(a.icon ? { icon: a.icon } : {}) }, hour = /T\d{2}:\d{2}/.test(String(a.remind_at ?? "")) ? h.toMs(a.remind_at) : NaN;
+		if (a.repeat && /(^| )(כל|פעם ב|מדי|קבוע)/.test(t)) for (const k of ["repeat", "repeat_weekdays", "repeat_month_day"]) if (a[k] !== undefined) args[k] = a[k];
+		const ev = { title: name, recurrence: args.repeat };
+		if (!isNaN(hour)) {
+			const bad = eventCheck(ev, hour, day ? heard : heard + " . היום", now, h, alone);
+			if (!(bad && "ask" in bad && bad.ask.startsWith("באיזו שעה"))) { // otherwise no hour was said, so there is no reminder
+				if (!day && h.local(hour).date !== today) return { ask: `לאיזה יום להזכיר ${name}?` };
+				if (bad) return "fix" in bad ? { fix: bad.fix.replace("start_at", "remind_at") } : { ask: bad.ask.replace("לקבוע", "להזכיר") };
+				args.remind_at = a.remind_at;
+			}
+		}
+		const due = String(a.due ?? (isNaN(hour) ? "" : a.remind_at)).slice(0, 10), at = h.toMs(due + "T00:00:00");
+		if (!isNaN(at) && (day || args.repeat) && !(args.remind_at && due <= h.local(hour).date)) {
+			const bad = args.remind_at ? null : eventCheck({ ...ev, all_day: true }, at, heard + " . יום שלם", now, h, alone);
+			if (bad) return "fix" in bad ? { fix: bad.fix.replace("start_at", "due") } : { ask: `התאריך של ${name} כבר עבר. לאיזה יום?` };
+			args.due = due;
+		}
+		if (!args.due && !args.remind_at && !args.repeat && / [לב]?(מחר|מחרתיים|היום) /.test(t)) return { fix: "המשתמש אמר לאיזה יום. הוסף due." };
+		return { type: "task", args };
+	}
+
 	// ---------- the results in words ----------
 	function told(r: Result): { text: string; tail: string; actions: Action[] } {
 		const { actions, added, missing, unsure } = r, n = added.length;
 		if (!n) return { text: unsure && actions.length ? "לא הצלחתי לוודא אם זה נרשם. כדאי לבדוק באפליקציה לפני שאומרים שוב." : `הייתה תקלה, ו${NOTHING}. נסה שוב.`, tail: "", actions };
-		const say = (t: string) => n > 1 ? t.replace(",", "") : t, ex = added.filter((x) => x.type === "expense"), ev = added.filter((x) => x.type === "event");
+		const todo = added.filter((x) => x.type === "task"), ticks = added.filter((x) => x.type === "tick"), base = n - todo.length - ticks.length;
+		const say = (t: string) => base > 1 ? t.replace(",", "") : t, ex = added.filter((x) => x.type === "expense"), ev = added.filter((x) => x.type === "event");
 		const all = [...ex.map((x) => say(addedText(x))), ...ev.map((x, i) => (i ? "" : "ביומן ") + say(addedText(x)))], names = missing.filter(Boolean);
 		return {
-			text: `${n > 1 ? "נרשמו" : "נרשם"}: ${list(all)}.`, actions,
+			text: [
+				base ? `${base > 1 ? "נרשמו" : "נרשם"}: ${list(all)}.` : "",
+				todo.length ? `${todo.length > 1 ? "נוספו משימות" : "נוספה משימה"}: ${list(todo.map((x) => todo.length > 1 ? addedText(x).replaceAll(",", "") : addedText(x)))}.` : "",
+				ticks.length ? `${ticks.length > 1 ? "סומנו כבוצעו" : "סומן כבוצע"}: ${list(ticks.map((x) => title(x.title)))}.` : "",
+				ticks.length === 1 && ticks[0].type === "tick" && ticks[0].next ? `הפעם הבאה ${dayText(ticks[0].next)}.` : "",
+			].filter(Boolean).join(" "), actions,
 			tail: actions.some((a) => !a.ok) ? ` ${unsure ? "לא הצלחתי לוודא אם נרשם" : "לא נרשם"}${names.length ? ": " + list(names) : " השאר"}.` : ex.length ? " " + todayOf(r.state) : "",
 		};
 	}
 	const title = (t: any) => spoken(clip(t, 60), 9).replace(/[.?!]+/g, " ").trim() || "אירוע";
 	function addedText(x: Added): string {
 		if (x.type === "expense") return `${title(x.name)}, ${sumText(x.amount)}${x.account === "cash" ? " במזומן" : x.account === "bit" ? " בביט" : ""}`;
+		if (x.type === "tick") return title(x.title);
+		if (x.type === "task") {
+			const p = x.remind_at ? h.local(Date.parse(x.remind_at)) : null, r = x.recur;
+			const every = !r ? "" : r.unit === "day" ? "כל יום" : r.unit === "month" ? "כל חודש" : r.weekdays.length > 1 ? `כל שבוע בימים ${list(r.weekdays.map((d) => DAYS[d]))}` : "כל שבוע";
+			return [title(x.title), every, x.due ? (every ? "החל מ" : "") + dayText(x.due) : "", p ? `עם תזכורת ${p.date === x.due ? "" : dayText(p.date) + " "}בשעה ${p.hhmm}` : ""].filter(Boolean).join(", ");
+		}
 		const p = h.local(Date.parse(x.start_at)), r = x.recur, u = r && ({ day: ["כל יום", "ימים"], week: ["כל שבוע", "שבועות"], month: ["כל חודש", "חודשים"] } as any)[r.unit];
 		return `${title(x.title)}, ${r ? `${r.every > 1 ? `כל ${r.every} ${u[1]}` : u[0]} החל מ` : ""}${dayText(p.date)}${p.hhmm === "00:00" ? "" : ` בשעה ${p.hhmm}`}`;
 	}
@@ -414,17 +494,26 @@ export function siri(h: Helpers, Q: Quick) {
 		await Q.charge();
 		return todayOf(await within(Q.state(), 5000), full);
 	}
+	async function tasksText(when: any): Promise<string> {
+		const l = await within(Q.tasks.pick(when), 5000), day = Q.tasks.today(), late = l.filter((t) => Q.tasks.isLate(t, day)), rest = l.filter((t) => !late.includes(t));
+		const about = ({ today: "להיום", tomorrow: "למחר", week: "להמשך השבוע", late: "באיחור" } as any)[when] ?? "פתוחות", one = about === "פתוחות" ? "פתוחה" : about;
+		if (!l.length) return `אין לך משימות ${when === "week" ? "לשבוע הזה" : about}.`;
+		const names = (x: Task[], dated: boolean) => list([...x.slice(0, 5).map((t) => title(t.title) + (dated && t.due ? " " + dayText(t.due) : "")), ...(x.length > 5 ? [`עוד ${x.length - 5}`] : [])]);
+		const line = (x: Task[], a: string, b: string, dated: boolean) => !x.length ? "" : `${x.length === 1 ? `משימה אחת ${a}` : `${x.length} משימות ${b}`}: ${names(x, dated)}.`;
+		return ("יש לך " + [line(rest, one, about, when !== "today" && when !== "tomorrow"), line(late, "באיחור", "באיחור", false)].filter(Boolean).join(" ועוד ")).replace(". ועוד ", ", ועוד ");
+	}
 	async function undo(id: string, kind: any, money = true): Promise<string> {
 		const r = await Q.undo(id, kind);
+		if ("undone" in r && r.undone.type === "tick") return `הסימון בוטל, והמשימה חזרה לרשימה: ${title(r.undone.title)}.`;
 		if ("undone" in r) return `בוטל: ${addedText(r.undone)}. ${money && r.undone.type === "expense" ? await todayText().catch(() => "") : ""}`.trim();
 		if ("failed" in r) return r.failed === "still_there" ? "הביטול לא הצליח, והדבר האחרון עדיין רשום. נסה שוב." : "לא הצלחתי לוודא אם זה בוטל. כדאי לבדוק באפליקציה.";
 		return {
 			nothing: "אין מה לבטל. מכאן אפשר לבטל רק את הדבר האחרון שנוסף בחצי השעה האחרונה.",
 			already: "הפעולה האחרונה כבר בוטלה. דברים אחרים מבטלים בתוך האפליקציה.",
 			gone: "הדבר האחרון שנוסף מכאן כבר נמחק באפליקציה, ולכן אין מה לבטל.",
-			kind: `הדבר האחרון שנוסף מכאן הוא ${r.last === "event" ? "אירוע" : "הוצאה"}, ולכן לא ביטלתי כלום.`,
+			kind: `הדבר האחרון שנוסף מכאן הוא ${r.last === "event" ? "אירוע" : r.last === "expense" ? "הוצאה" : "משימה"}, ולכן לא ביטלתי כלום.`,
 		}[r.refused];
 	}
 
-	return { handle, action };
+	return { handle, action, lost };
 }
