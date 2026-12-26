@@ -37,7 +37,8 @@ export type Undone = { undone: Added } | { refused: "nothing" | "already" | "kin
 export type Claim = { state: "limit" } | { state: "again"; id: string } | { state: "new"; id: string; ask: any };
 
 // what may be read, by the names of the chat tools. Writing is only through `write`, and everything else is closed
-export const READS = ["get_calendar_events", "find_free_slots", "get_budget_summary", "get_period_summary", "check_purchase", "list_tasks"];
+export const READS = ["get_calendar_events", "find_free_slots", "get_budget_summary", "get_period_summary", "check_purchase", "list_tasks", "search"];
+const FIND = ["event", "task", "expense"]; // from outside the app the chats are never searched
 const TOOL = { expense: "add_expense", event: "create_calendar_event", task: "add_task" } as const;
 const FIELDS = { expense: ["category", "amount", "account", "note"], event: ["title", "start_at", "end_at", "location", "icon", "color", "recurrence", "reminder_minutes"], task: ["title", "due", "remind_at", "icon", "repeat", "repeat_weekdays", "repeat_month_day"] };
 const USER = "me", UNDO_MS = 30 * 60000;
@@ -69,6 +70,10 @@ export function quick(h: Helpers, source: string) {
 
 	// ---------- reading ----------
 	async function read(name: string, args: any): Promise<any> {
+		if (name === "search") {
+			const all = !Array.isArray(args?.kinds) || !args.kinds.length, kinds = all ? FIND : FIND.filter((k) => args.kinds.includes(k));
+			return kinds.length ? await h.tool(name, { ...args, kinds }) : { error: "בשיחות אפשר לחפש רק בתוך האפליקציה" };
+		}
 		return READS.includes(name) ? await h.tool(name, args) : { error: "הפעולה הזאת לא זמינה מכאן" };
 	}
 	const today = (state: any) => h.money(h.open(state, Date.now()), h.local(Date.now()).date);

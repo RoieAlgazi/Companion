@@ -145,6 +145,7 @@ function writeTools(cats: string[]) {
 	return [e, c, t, d];
 }
 const LIST = (() => { const d = bareTool("list_tasks"), w = d.parameters.properties.when; w.enum = ["today", "tomorrow", "week", "late", "all"]; w.description = w.description.replace(/, done=.*$/, ""); d.parameters.required = ["when"]; return d; })();
+const FIND = (() => { const d = bareTool("search"), k = d.parameters.properties.kinds; d.description = d.description.replace(" ושיחות קודמות", "").replace("), הוצאות", ") והוצאות").replace(', \"מתי דיברנו על החופשה?\"', ""); k.items.enum = ["event", "task", "expense"]; k.description = k.description.replace(", chat=שיחות קודמות", ""); return d; })();
 
 function prompt(now: number, h: Helpers, cats: string[]) {
 	const p = h.local(now), days = Array.from({ length: 15 }, (_, i) => h.addDays(p.date, i)).map((d, i) => `${i === 0 ? "היום, " : i === 1 ? "מחר, " : i === 2 ? "מחרתיים, " : ""}יום ${DAYS[weekday(d)]} ${d}`).join("\n");
@@ -162,6 +163,7 @@ ${days}
 - "מה המשימות שלי?" = list_tasks.
 - כמה דברים במשפט: קרא לכל הכלים המתאימים יחד, באותה תשובה.
 - שאלה על היומן, המשימות, התקציב, קנייה או סיכום = הכלי שקורא את הנתונים, ואחריו reply. "כמה נשאר לי היום?" = get_money_for_today.
+- שאלה על משהו מסוים שהיה או ששמור ("מתי הייתי אצל הספר?", "כמה הוצאתי על דלק מאז אוקטובר?", "כמה פעמים...") = search, ואחריו reply לפי last, next, past_count, count ו-total בלבד. אל תחבר ואל תספור לבד. אם התוצאות הן על משהו אחר, אמור שלא מצאת. בשיחות אפשר לחפש רק באפליקציה.
 - "כדאי לי לקנות...?" = check_purchase, ואף פעם לא add_expense. אם לא נאמר מחיר, שאל כמה זה עולה. אל תשאל שאלות נוספות.
 - ביטול הפעולה האחרונה = undo_last. כל בקשה אחרת למחוק, לערוך או לשנות = only_in_app.
 - שיחה רגילה או משפט לא ברור = reply קצר, או ask_user.
@@ -300,8 +302,8 @@ export function siri(h: Helpers, Q: Quick) {
 		const sys = { parts: [{ text: prompt(from, h, cats) }] }, W = cats.length ? writeTools(cats) : writeTools(["אין"]), asker = structuredClone(ASKING) as any;
 		if (ask) for (const d of [...W, asker]) d.parameters.properties.answers = { type: "BOOLEAN", description: "true אם המשפט האחרון עונה על השאלה ששאלת, גם במילה אחת או במספר. false רק אם הוא בקשה חדשה שלא קשורה אליה" };
 		const contents: any[] = turns.map((t) => t.said !== undefined ? { role: "user", parts: [{ text: t.said }] } : { role: "model", parts: [{ text: t.asked }] });
-		const reads = [...READS.map((n) => n === LIST.name ? LIST : bareTool(n)), TODAY];
-		let read = false, fixed = false, app = "", done = null as { text: string; actions: Action[]; tail: string } | null;
+		const reads = [...READS.map((n) => n === LIST.name ? LIST : n === FIND.name ? FIND : bareTool(n)), TODAY];
+		let read = false, fixed = false, app = "", found = null as any, done = null as { text: string; actions: Action[]; tail: string } | null;
 
 		for (let i = 0; i < 4; i++) {
 			// Writing is possible only before anything was read: a name of an event can never make it write
@@ -348,10 +350,13 @@ export function siri(h: Helpers, Q: Quick) {
 				if (looks.every((l) => l.name === TODAY.name) && done) return { reply: done.text + (done.tail || " " + await todayText().catch(() => "")), actions: done.actions };
 				const res = new Map<string, any[]>();
 				try {
-					await Q.charge();
+					if (looks.some((l) => l.name !== FIND.name)) await Q.charge(); // a search only reads
 					const all = await within(Promise.all(looks.map((l) => l.name === TODAY.name ? todayText().then((t) => ({ text: t })) : Q.read(l.name, l.args))), TOTAL - (Date.now() - from) - 800);
 					looks.forEach((l, k) => res.set(l.name, [...(res.get(l.name) ?? []), all[k]]));
 				} catch (e) { if (done) return { reply: `${done.text} לא הצלחתי לענות על השאלה.`, actions: done.actions }; throw e; }
+				// what was not found is said here, and the numbers of a search are checked below
+				found = looks.length === 1 && looks[0].name === FIND.name && !done ? res.get(FIND.name)![0] : null;
+				if (found && found.found === false) return { reply: "לא מצאתי את זה ביומן, במשימות או בהוצאות." + (/(^| )ש?(דיברנו|דיברתי|שוחחנו|בשיחה|בשיחות)( |$)/.test(words(heard)) ? " בשיחות אפשר לחפש רק באפליקציה." : "") };
 				back((n) => res.get(n)?.shift() ?? (done ? { note: "כבר טופל. ענה רק על השאלה" } : { error: "לא זמין" }));
 				continue;
 			}
@@ -373,12 +378,27 @@ export function siri(h: Helpers, Q: Quick) {
 				if (!parts.some((p) => p.functionCall)) contents.splice(-2);
 				continue;
 			}
+			if (found?.found && (!l.length || !fits(l.slice(0, 2).join(" "), found, heard))) return { reply: foundText(found) };
 			if (l.length) return { reply: l.slice(0, 2).join(" ") };
 			if (asks.length) return question(asks[0], turns);
 			return { reply: `לא הבנתי, ו${NOTHING}. נסה למשל לומר קפה 14 שקלים.` };
 		}
 		if (done) return { reply: `${done.text} לא הצלחתי לענות על השאלה.`, actions: done.actions };
 		throw new Error("too many rounds");
+	}
+	// every number in the answer has to be one that the search returned or that was said
+	function fits(reply: string, r: any, heard: string): boolean {
+		const all = (t: string) => (t.replace(/(\d),(?=\d{3}(\D|$))/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map(Number), have = new Set([...all(JSON.stringify(r)), ...all(heard), ...numbers(heard)]);
+		return all(reply).every((n) => have.has(n));
+	}
+	// the results of a search in words, when the model did not manage to say them right
+	function foundText(r: any): string {
+		const out: string[] = [], day = (t: string) => t.replace(/ בשעה .*$/, "").replace(` ${h.local(Date.now()).date.slice(0, 4)}`, "");
+		if (r.expenses) out.push(`${r.expenses.count === 1 ? "מצאתי הוצאה אחת" : `מצאתי ${r.expenses.count} הוצאות`}, סך הכול ${sumText(r.expenses.total)}${r.expenses.count === 1 ? "" : ", האחרונה"} ב${day(r.expenses.last.recorded)}.`);
+		if (r.events) { const x = r.events.last ?? r.events.next; out.push(`${r.events.last ? "הפעם האחרונה ביומן" : "הפעם הבאה ביומן"}: ${title(x.title)}, ${day(x.when)}.`); }
+		if (r.tasks) { const n = r.tasks.open_count + r.tasks.done_count; out.push(`${n === 1 ? "מצאתי משימה אחת" : `מצאתי ${n} משימות`}: ${list(r.tasks.items.slice(0, 3).map((t: any) => title(t.title) + (t.open ? "" : " שבוצעה")))}.`); }
+		if (!out.length && r.separate_topics) out.push(`מצאתי ${r.separate_topics.count} רישומים בנושא נפרד מהתקציב, והמאזן שלהם ${sumText(r.separate_topics.balance)}.`);
+		return out.slice(0, 2).join(" ");
 	}
 	// only the code may say that something was done
 	const claims = (t: string) => /(^|[^\p{L}])(נרשם|נרשמה|נרשמו|רשמתי|נוסף|נוספה|נוספו|הוספתי|נקבע|נקבעה|קבעתי|בוטל|בוטלה|ביטלתי|נמחק|נמחקה|מחקתי|עודכן|עודכנה|עדכנתי|שיניתי|איפסתי|שמרתי|נשמר|סומן|סומנה|סומנו|סימנתי)(?!\p{L})/u.test(t.replace(/(לא|עוד לא|טרם) \p{L}+/gu, ""));

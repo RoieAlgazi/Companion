@@ -56,6 +56,12 @@ export const DECL = [
 	fd("complete_task", "סימון משימה כבוצעה. במשימה חוזרת נוצרת הפעם הבאה (next_time).", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID), due_said: S_("STRING", DUE_SAID) }, ["name"]),
 	fd("reopen_task", "החזרת משימה שסומנה כבוצעה לרשימה.", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID) }, ["name"]),
 	fd("delete_task", "מחיקת משימה. confirmed=true רק אחרי ששאלת והמשתמש אישר במפורש בהודעה נפרדת. במשימה חוזרת נמחקות גם הפעמים הבאות. דבר שנעשה מסמנים עם complete_task, לא מוחקים.", { name: S_("STRING", TASK_NAME), id: S_("STRING", TASK_ID), due_said: S_("STRING", DUE_SAID), confirmed: S_("BOOLEAN") }, ["name", "confirmed"]),
+	fd("search", "חיפוש לקריאה בלבד בכל מה ששמור: אירועים (גם מהעבר), משימות (פתוחות ושבוצעו), הוצאות מכל החודשים (לפי שם, קטגוריה, הערה או סכום) ושיחות קודמות. לשאלות כמו \"מתי הייתי אצל הספר?\", \"כמה הוצאתי על דלק מאז אוקטובר?\", \"כמה פעמים הייתי בחדר כושר השנה?\", \"מתי דיברנו על החופשה?\". הספירות והסכומים בתוצאה כבר מחושבים על כל התוצאות.", {
+		query: S_("STRING", "המילים לחיפוש, בלי מילות שאלה, למשל ספר או דלק. ריק = כל מה שיש בתאריכים"),
+		also: { type: "ARRAY", items: { type: "STRING" }, description: "עוד מילים שבהן אותו דבר בדיוק אולי נכתב, למשל תספורת לספר, תדלוק לדלק. לא נושא רחב יותר" },
+		kinds: { type: "ARRAY", items: { type: "STRING", enum: ["event", "task", "expense", "chat"] }, description: "איפה לחפש: event=יומן, task=משימות, expense=הוצאות, chat=שיחות קודמות. ריק = בכל המקומות" },
+		from_date: S_("STRING", "YYYY-MM-DD, היום הראשון. רק אם המשתמש אמר מאיזה תאריך"), to_date: S_("STRING", "YYYY-MM-DD, היום האחרון, כולל. רק אם המשתמש אמר עד מתי"),
+	}),
 	fd("save_memory", "שמירת עובדה קבועה על המשתמש לשיחות עתידיות.", { text: S_("STRING") }, ["text"]),
 ];
 
@@ -68,7 +74,7 @@ export const STEP: Record<string, string> = {
 	get_calendar_events: "מסתכל ביומן שלך", create_calendar_event: "מוסיף ליומן", update_calendar_event: "מעדכן אירוע ביומן", delete_calendar_event: "מוחק מהיומן",
 	find_free_slots: "מחפש זמן פנוי ביומן", get_budget_summary: "מסתכל על ההוצאות החודש", get_period_summary: "מכין סיכום", check_purchase: "בודק אם הקנייה מתאימה לתקציב", add_expense: "מעדכן את ההוצאות",
 	manage_recurring: "מסתכל על ההוצאות הקבועות", create_category: "יוצר קטגוריה", log_separate: "רושם בנושא נפרד", manage_separate: "מעדכן נושא נפרד", set_category_cap: "מעדכן תקרה", set_salary: "מעדכן משכורת",
-	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", add_task: "מוסיף משימה", list_tasks: "מסתכל על המשימות", update_task: "מעדכן משימה", complete_task: "מסמן משימה", reopen_task: "מחזיר משימה", delete_task: "מוחק משימה", save_memory: "שומר לזיכרון",
+	update_pot: "מעדכן קופת חיסכון", set_wallet: "מעדכן את סך הכסף", move_money: "מעביר כסף בין המקומות", reset_month: "מאפס את החודש", manage_notifications: "בודק את ההתראות", add_task: "מוסיף משימה", list_tasks: "מסתכל על המשימות", update_task: "מעדכן משימה", complete_task: "מסמן משימה", reopen_task: "מחזיר משימה", delete_task: "מוחק משימה", search: "מחפש", save_memory: "שומר לזיכרון",
 };
 // what the tool really returned, written by code and not by the model
 export function stepResult(name: string, r: any): string {
@@ -94,6 +100,7 @@ export function stepResult(name: string, r: any): string {
 		case "complete_task": return "סומנה: " + clip(r.completed.title, 40);
 		case "reopen_task": return "הוחזרה: " + clip(r.reopened.title, 40);
 		case "delete_task": return "נמחקה: " + clip(r.deleted.title, 40);
+		case "search": { const n = (r.events ? r.events.past_count + r.events.upcoming_count : 0) + (r.tasks ? r.tasks.open_count + r.tasks.done_count : 0) + (r.expenses?.count ?? 0) + (r.separate_topics?.count ?? 0) + (r.chats?.count ?? 0); return !n ? "לא נמצא" : n === 1 ? "תוצאה אחת" : `${n} תוצאות`; }
 		case "log_separate": return `${r.name}: ${r.balance} ₪`;
 	}
 	return "בוצע";
