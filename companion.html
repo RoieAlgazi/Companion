@@ -1943,8 +1943,8 @@ function clGuide(box){var ol=mk('ol','sqG');
   function step(t,x){var li=mk('li');li.appendChild(sqSay(mk('div','sqH'),t));x.forEach(function(p){li.appendChild(typeof p==='string'?sqSay(mk('div','sqT'),p):p)});ol.appendChild(li)}
   var a=mk('a','','claude.ai/customize/connectors');a.href='https://claude.ai/customize/connectors';a.target='_blank';a.rel='noopener noreferrer';a.dir='ltr';a.style.cssText='display:inline-block;padding:8px 0;color:var(--pud);font-weight:600';
   step('פותחים את Claude ב-Safari',['באפליקציה של Claude באייפון ההוספה לא תמיד זמינה, ולכן עושים את זה באתר. מתחברים לחשבון שלך ב-Claude:',a]);
-  step('מוסיפים חיבור',['לוחצים {הוספת חיבור מותאם|Add custom connector}. בשם כותבים Orion, ובכתובת מדביקים את הכתובת שלמעלה.']);
-  step('מדביקים את המזהה',['פותחים {הגדרות מתקדמות|Advanced settings} ומדביקים את המזהה ב-{OAuth Client ID}. את Client Secret משאירים ריק. אם יש במקום זה שני שלבים, בוחרים {כניסה עכשיו|Sign in now} ו{Use your own OAuth client}. בסוף לוחצים {הוספה|Add}.']);
+  step('מוסיפים חיבור',['לוחצים {הוספת חיבור מותאם|Add custom connector}. ב{כתובת השרת|Server URL} מדביקים את הכתובת שלמעלה ולוחצים {המשך|Continue}. אם יש שדה לשם, כותבים Orion.']);
+  step('מדביקים את המזהה',['ב{הזדהות|Authentication} בוחרים {כניסה עכשיו|Sign in now}. ב-{OAuth client} בוחרים {Use your own OAuth client}, ומדביקים את המזהה ב-{Client ID}. את Client Secret משאירים ריק, ולוחצים {הוספה|Add}. אם הכול במסך אחד, המזהה נמצא תחת {הגדרות מתקדמות|Advanced settings}.']);
   step('פותחים את החיבור כאן',['לוחצים למעלה על "לאפשר חיבור חדש". מאותו רגע יש 10 דקות.']);
   step('מאשרים',['חוזרים ל-Safari ולוחצים {חיבור|Connect}. נפתח מסך של Orion: מזדהים עם הסיסמה מאפליקציית הסיסמאות, ולוחצים "אישור וחיבור".']);
   step('ניסיון ראשון',['עכשיו זה עובד גם באפליקציה של Claude. בשיחה חדשה לוחצים ＋, {חיבורים|Connectors}, ומדליקים את Orion. שואלים: "מה יש לי היום ביומן?".']);
