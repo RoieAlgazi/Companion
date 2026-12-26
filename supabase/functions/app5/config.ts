@@ -8,7 +8,7 @@ const SECRET = Deno.env.get("APP_SECRET") ?? "";
 
 export const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type, x-app-secret, authorization, apikey",
+  "Access-Control-Allow-Headers": "content-type, x-app-secret, x-orion-key, authorization, apikey",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 export const json = (o: unknown, s = 200) =>
@@ -16,9 +16,10 @@ export const json = (o: unknown, s = 200) =>
 
 export const authorized = (req: Request) => !!SECRET && req.headers.get("x-app-secret") === SECRET;
 
-export const gemini = (body: unknown) =>
+export const gemini = (body: unknown, signal?: AbortSignal) =>
   fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": KEY },
     body: JSON.stringify(body),
+    signal,
   });

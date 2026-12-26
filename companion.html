@@ -565,6 +565,9 @@ body.prof-open #toast{z-index:45}
 :where(#recDlg,#evDlg,#fDlg) select{width:100%;padding:11px 12px;border:1px solid #d9d3f5;border-radius:14px;font:inherit;background:#f6f4ff;color:var(--ink);min-height:46px}
 .pt select,#profScr .pt input{width:auto!important;min-width:112px;flex:none}.ntS{display:flex;gap:9px;align-items:center;font-weight:600;padding:4px 0}.ntS i{width:9px;height:9px;border-radius:50%;background:#2f9e55;flex:none}.ntB{display:flex;align-items:center;gap:8px;min-height:46px}.ntB>span{flex:1;min-width:0;white-space:nowrap;font-size:15px}.ntP{position:relative;z-index:1;display:inline-block;margin:0 5px;padding:.2em .5em;border-radius:9px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.16);color:var(--pud);font-weight:700;line-height:1.3;box-shadow:0 2px 6px -2px rgba(var(--pr,124,92,240),.6);transition:opacity .2s}.ntP::after{content:'';position:absolute;top:50%;left:50%;width:max(100%,46px);height:46px;transform:translate(-50%,-50%)}.ntP.off{opacity:.45}.ntQ{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.ntQ button{min-width:0;min-height:46px}.ntS.no i{background:rgba(var(--pr,124,92,240),.4)}
 .ovr{color:#b3261e}html[data-th=dark] .ovr{color:#ff8a80}html[data-pal=dune] .ovr,html[data-pal=system] .ovr,html[data-pal=neptune] .ovr{color:#ffc2ba}
+.sqK{padding:12px;margin:8px 0;border-radius:16px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.1)}.sqK code,.sqC code{display:block;font:600 14px/1.45 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.sqK code{margin-top:6px}
+.sqG{margin:10px 0 4px;padding:0;list-style:none;counter-reset:sq}.sqG li{position:relative;padding:12px 0}.sqG li+li{border-top:1px solid rgba(var(--pr,124,92,240),.18)}ol.sqG li{counter-increment:sq;padding-inline-start:36px}ol.sqG li::before{content:counter(sq);position:absolute;inset-inline-start:0;top:11px;width:25px;height:25px;border-radius:50%;background:var(--pu);color:#fff;font-size:14px;font-weight:700;display:grid;place-items:center}html[data-pal=dune] ol.sqG li::before,html[data-pal=system] ol.sqG li::before,html[data-pal=neptune] ol.sqG li::before,html[data-pal][data-th=dark] ol.sqG li::before{color:#1b1830}
+.sqH{font-weight:700}.sqH .sqEn{font-weight:500}.sqT{font-size:15px;line-height:1.55;margin-top:5px}.sqEn{font-size:.88em;color:var(--mu);white-space:nowrap}.sqC{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 12px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12)}.sqC>span{flex:1;min-width:0}.sqC small{display:block;font-size:12px;color:var(--mu)}.sqC code[dir=ltr]{text-align:left}.sqC code.no{font:500 14px/1.4 inherit;color:var(--mu);user-select:auto}.sqC button{flex:none;min-width:82px;min-height:40px;padding:6px 10px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.45);font-size:14px;font-weight:700}
 .sChip{display:inline-block;padding:3px 10px;border-radius:999px;background:rgba(var(--pr,124,92,240),.18);color:var(--ink);font-size:13px;font-weight:700}
 .sHero{display:block;font-size:34px;font-weight:800;line-height:1.15;margin:2px 0}.sLab{font-size:14px;color:var(--mu);line-height:1.45}
 .sTri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0 4px;padding-top:10px;border-top:1px solid rgba(var(--pr,124,92,240),.22)}.sTri span{display:block;font-size:13px;color:var(--mu)}.sTri b{font-size:17px;white-space:nowrap}
@@ -1427,6 +1430,9 @@ function build(){
 
   c=card('התראות');var nb=mk('div');nb.id='ntBox';c.appendChild(nb);ntDraw();ntLoad();
 
+  c=card('רישום מהיר ו-Siri');c.id='sqCard';hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "אימון מחר בשש בערב", "כמה נשאר לי היום?".');
+  var qb=mk('div');qb.id='sqBox';c.appendChild(qb);sqDraw();sqLoad();
+
   c=card('מראה');lab(c,'תצוגה');seg(c,'theme',[['light','בהיר'],['dark','כהה'],['auto','לפי המכשיר']]);
   lab(c,'צבע ראשי');var sw=mk('div','sws2');Object.keys(ACC).forEach(function(k){var b=mk('button',P.accent===k?'on':'');b.type='button';b.setAttribute('aria-label',k);b.style.background='linear-gradient(135deg,'+ACC[k][0]+','+ACC[k][1]+')';b.onclick=function(){P.accent=k;[].forEach.call(sw.children,function(x){x.classList.remove('on')});b.classList.add('on');chg()};sw.appendChild(b)});c.appendChild(sw);
   lab(c,'גודל טקסט בצ׳אט וביומן');seg(c,'tsize',[['s','קטן'],['m','רגיל'],['l','גדול']]);
@@ -1724,6 +1730,69 @@ function ntDraw(){var box=$('ntBox');if(!box)return;box.textContent='';var why=n
     lw.hidden=lt.hidden=!s.weekly;lm.hidden=!s.monthly;wh.textContent=s.weekly?[s.weeklyDay===6?'':'הסיכום יהיה על השבוע שהסתיים בשבת האחרונה.',late(s.weeklyAt)].filter(Boolean).join(' '):'';wh.hidden=!wh.textContent;mh.textContent=s.monthly?late(s.monthlyAt):'';mh.hidden=!mh.textContent}deps();
   if(on){btn(box,'🔔 שלח התראת בדיקה',async function(b){b.disabled=true;try{var r=await api({action:'notify_test',device:ntDev()});if(!r.sent)throw new Error('לא נשלחה');toast('נשלחה התראת בדיקה')}catch(e){toast(e.message)}b.disabled=false});
     btn(box,'כבה התראות במכשיר הזה',ntOff)}}
+/* quick entry with Siri: the key of the iPhone shortcut, and how to build the shortcut. The server keeps only a hash of the key,
+   so it is shown here once, and is never saved on the phone */
+var sq=null,sqMsg='',sqKey='',sqOpen=false,sqBusy=false;
+function sqSet(r){if(typeof r.active!=='boolean')throw new Error('השרת עוד לא תומך ברישום מהיר');sq=r;sqMsg='';store('quick_on',r.active?'1':'');sqDraw();return r}
+async function sqLoad(){if(!load('fn_url')||!load('fn_secret'))return;try{sqSet(await api({action:'quick_info'}))}catch(e){sqMsg='לא הצלחתי לטעון: '+e.message;sqDraw()}}
+async function sqCopy(t,b){var ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch(e){var x=mk('textarea');x.value=t;x.readOnly=true;x.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(x);x.select();x.setSelectionRange(0,t.length);try{ok=document.execCommand('copy')}catch(_){}x.remove()}
+  if(!ok){toast('ההעתקה לא הצליחה. אפשר ללחוץ לחיצה ארוכה על הטקסט ולהעתיק.');return}
+  if(!b.dataset.t)b.dataset.t=b.textContent;b.textContent='✓ הועתק';clearTimeout(b._t);b._t=setTimeout(function(){b.textContent=b.dataset.t},1800)}
+async function sqMake(b){if(sqBusy)return;sqBusy=true;b.disabled=true;try{var r=await api({action:'quick_create'});sqKey=r.key||'';delete r.key;sqOpen=true;sqSet(r)}catch(e){toast('זה לא הצליח: '+e.message)}sqBusy=false;b.disabled=false}
+async function sqStop(){try{var r=await api({action:'quick_revoke'});sqKey='';sqSet(r);toast('המפתח בוטל. הקיצור כבר לא יכול לרשום.')}catch(e){toast('המפתח לא בוטל: '+e.message)}}
+/* the same way the shortcut goes: with the key and without the app's password. Nothing is written */
+async function sqCheck(k){try{var r=await fetch(load('fn_url'),{method:'POST',headers:{'Content-Type':'application/json','x-orion-key':k},body:JSON.stringify({check:true})}),t=await r.text();return {ok:r.ok&&/^החיבור עובד/.test(t),text:/^[\[{<]/.test(t)?'השרת עוד לא תומך ברישום מהיר.':t}}catch(e){return {ok:false,text:'אין חיבור לשרת. שום דבר לא נרשם.'}}}
+async function sqTest(b){
+  if(sqKey){b.disabled=true;var r=await sqCheck(sqKey);b.disabled=false;toast((r.ok?'✓ ':'')+r.text);if(r.ok)sqLoad();return}
+  var d=dlg('sqDlg'),l=mk('label','','המפתח'),i=mk('input','ltr'),err=mk('div','err'),row=mk('div','row'),no=mk('button','','סגור'),ok=mk('button','primary','בדוק');
+  d.appendChild(mk('h2','','בדיקת המפתח'));d.appendChild(mk('div','ph','המפתח לא נשמר באפליקציה. אפשר להעתיק אותו מהקיצור, מהשורה של x-orion-key, ולהדביק כאן. ואפשר פשוט להפעיל את הקיצור ולומר "בדיקה".'));
+  l.htmlFor=i.id='sqIn';i.autocomplete='off';i.autocapitalize='off';i.spellcheck=false;i.placeholder='orion_…';d.appendChild(l);d.appendChild(i);err.setAttribute('role','status');err.style.cssText='min-height:42px;margin-top:8px;line-height:1.4';d.appendChild(err);
+  no.type=ok.type='button';no.onclick=function(){d.close()};ok.onclick=async function(){var k=i.value.trim();if(!/^[\x21-\x7e]+$/.test(k)){err.textContent='צריך להדביק כאן את המפתח.';return}ok.disabled=true;err.textContent='בודק…';var r=await sqCheck(k);ok.disabled=false;err.textContent=(r.ok?'✓ ':'')+r.text;err.style.color=r.ok?'var(--ink)':'';if(r.ok)sqLoad()};
+  row.appendChild(no);row.appendChild(ok);d.appendChild(row);d.showModal()}
+/* {he|en} is a name on the iPhone's screen: Hebrew, and English after it */
+function sqSay(e,t){t.split(/(\{[^}]+\})/).forEach(function(x){var m=x.match(/^\{([^|}]+)\|?([^}]*)\}$/);if(!m){e.appendChild(document.createTextNode(x));return}e.appendChild(mk('b','',m[1]));if(m[2]){var n=mk('bdi','sqEn',m[2]);n.dir='ltr';e.appendChild(document.createTextNode(' '));e.appendChild(n)}});return e}
+function sqGuide(box){
+  var ol=mk('ol','sqG');
+  function step(title){var li=mk('li'),h=sqSay(mk('div','sqH'),title);li.appendChild(h);ol.appendChild(li);
+    var o={t:function(x){li.appendChild(sqSay(mk('div','sqT'),x));return o},c:function(name,v,shown){var w=mk('div','sqC'),a=mk('span'),b=mk('button','','העתק');a.appendChild(mk('small','',name));var k=mk('code','',shown||v||'המפתח מוצג רק כשיוצרים אותו');k.dir=v&&/^[\x20-\x7e]+$/.test(v)?'ltr':'rtl';if(!v)k.className='no';a.appendChild(k);w.appendChild(a);
+      b.type='button';b.setAttribute('aria-label','העתק: '+name);b.onclick=function(){sqCopy(v,b)};if(v)w.appendChild(b);li.appendChild(w);return o}};return o}
+  step('קיצור חדש').t('פותחים את האפליקציה {קיצורים|Shortcuts} ולוחצים על ＋. לוחצים על השם למעלה, בוחרים {שינוי שם|Rename} ומדביקים:').c('שם הקיצור','אוריון');
+  step('{הכתבת מלל|Dictate Text}').t('בשורת החיפוש כותבים "הכתב" ובוחרים את הפעולה. לוחצים על החץ שלידה, וב{שפה|Language} בוחרים עברית.');
+  step('{קבלת תוכן של כתובת אינטרנט|Get Contents of URL}').t('מחפשים "תוכן של כתובת". במקום המילה URL מדביקים:').c('כתובת',load('fn_url'))
+    .t('לוחצים על החץ כדי לפתוח עוד אפשרויות. ב{שיטה|Method} בוחרים POST.')
+    .t('ב{כותרות|Headers} מוסיפים כותרת אחת. בצד אחד השם, ובצד השני המפתח:').c('שם הכותרת','x-orion-key').c('המפתח',sqKey)
+    .t('ב{גוף בקשה|Request Body} משאירים JSON. לוחצים {הוספת שדה חדש|Add new field}, בוחרים {מלל|Text}, ובשם השדה מדביקים:').c('שם השדה','text')
+    .t('בצד השני של השדה לוחצים, ומעל המקלדת בוחרים את המשתנה {מלל מוכתב|Dictated Text}.');
+  step('{מלל|Text}').t('מחפשים "מלל" ובוחרים את הפעולה שנקראת רק {מלל|Text}. בתוכה בוחרים, מעל המקלדת, את המשתנה {תוכן של כתובת אינטרנט|Contents of URL}.');
+  step('{הקראת מלל|Speak Text}').t('מחפשים "הקרא". הפעולה תקריא את ה{מלל|Text} מהשלב הקודם. לוחצים על החץ ומוודאים ש{המתן עד לסיום|Wait Until Finished} דלוק, ושהשפה עברית.');
+  step('{אם|If}').t('מחפשים "אם". התנאי: {מלל|Text} {מכיל|contains} סימן שאלה:').c('סימן שאלה','?').t('ככה אפשר לענות: כש-Orion שואל שאלה, הקיצור מקשיב לך שוב.');
+  step('{הפעלת קיצור|Run Shortcut}').t('מחפשים "הפעל", ובוחרים את הקיצור אוריון עצמו. גוררים את הפעולה בין {אם|If} לבין {אחרת|Otherwise}. מתחת לאחרת לא שמים כלום. אם אוריון עוד לא מופיע ברשימה, לוחצים {סיום|Done} ופותחים שוב את הקיצור לעריכה.');
+  step('ניסיון ראשון').t('לוחצים {סיום|Done}, מפעילים את הקיצור ואומרים "בדיקה". כשהאייפון מבקש רשות, בוחרים {לאפשר תמיד|Always Allow}. אמורים לשמוע: "החיבור עובד".');
+  box.appendChild(ol);
+  hint(box,'השמות יכולים להשתנות קצת בין גרסאות של iOS. אם שם לא מופיע בדיוק ככה, בוחרים את הדומה לו.');
+  lab(box,'שלוש דרכים להפעיל');var u=mk('ul','sqG');
+  [['Siri','אומרים "היי Siri", ואז "אוריון". אחרי שהטלפון מתחיל להקשיב, אומרים את המשפט.'],
+   ['מסך הבית','באפליקציית קיצורים לוחצים לחיצה ארוכה על אוריון, {שיתוף|Share}, ואז {הוסף למסך הבית|Add to Home Screen}.'],
+   ['נקישה על גב הטלפון','ב{הגדרות|Settings}: {נגישות|Accessibility}, {מגע|Touch}, {הקשה אחורית|Back Tap}, {הקשה כפולה|Double Tap}, ובוחרים אוריון. עובד מאייפון 8 ומעלה.']].forEach(function(x){var li=mk('li');li.appendChild(mk('div','sqH',x[0]));li.appendChild(sqSay(mk('div','sqT'),x[1]));u.appendChild(li)});box.appendChild(u);
+  hint(box,'"תבטל את האחרון" מבטל את הדבר האחרון שנרשם ככה, עד חצי שעה אחורה. מחיקה, עריכה והגדרות עושים רק כאן, באפליקציה.')}
+function sqDraw(){var box=$('sqBox');if(!box)return;box.textContent='';
+  if(!sq){hint(box,sqMsg||(load('fn_url')&&load('fn_secret')?'טוען…':'צריך קודם לחבר את השרת, בתחתית המסך.'));return}
+  var st=mk('div','ntS'+(sq.active?'':' no'));st.appendChild(mk('i'));st.appendChild(mk('span','',sq.active?'יש מפתח פעיל':'עדיין אין מפתח'));box.appendChild(st);
+  if(!sq.active){hint(box,'המפתח מאפשר לקיצור באייפון רק להוסיף הוצאות ואירועים ולענות על שאלות. הוא לא פותח שום דבר אחר.');btn(box,'יצירת מפתח',sqMake,'main')}
+  else{
+    if(sqKey){var k=mk('div','sqK'),cd=mk('code','',sqKey),row=mk('div','row'),c=mk('button','primary','העתקת המפתח'),done=mk('button','','סיימתי, להסתיר');cd.dir='ltr';k.appendChild(mk('b','','המפתח שלך. הוא מוצג רק עכשיו:'));k.appendChild(cd);
+      c.type=done.type='button';c.onclick=function(){sqCopy(sqKey,c)};done.onclick=function(){sqKey='';sqDraw()};row.style.marginTop='10px';row.appendChild(done);row.appendChild(c);k.appendChild(row);k.appendChild(mk('div','ph','מדביקים אותו בקיצור, בשלב 3 של המדריך. מי שיש לו את המפתח יכול לרשום בשמך, אז לא שולחים אותו לאף אחד. אם הוא נעלם לפני שהדבקת, לוחצים על החלפת מפתח.'));box.appendChild(k)}
+    else hint(box,'נוצר ב-'+bkWhen(sq.created_at)+'. '+(sq.used_at?'שימוש אחרון: '+bkWhen(sq.used_at)+'.':'עוד לא השתמשת בו.'));
+    btn(box,'✅ בדיקה',sqTest);
+    arm(btn(box,'🔄 החלפת מפתח',function(){}),'לחץ שוב. המפתח הישן יפסיק לעבוד',function(){sqMake(box.querySelector('.pb'))});
+    arm(btn(box,'🚫 ביטול המפתח',function(){},'danger'),'לחץ שוב לביטול המפתח',sqStop)}
+  var g=btn(box,(sqOpen?'▾':'◂')+' מדריך: בניית הקיצור באייפון',function(){sqOpen=!sqOpen;sqDraw();var x=$('sqGo');if(sqOpen&&x)x.scrollIntoView({block:'start',behavior:'smooth'})});g.id='sqGo';g.setAttribute('aria-expanded',sqOpen);if(sqOpen)sqGuide(box)}
+/* something was added from outside while the app was open or in the background: the screens load it again */
+async function sqSync(){if(document.hidden||!load('quick_on')||!load('fn_url')||!load('fn_secret'))return;
+  if(document.body.classList.contains('sheet-open')){setTimeout(sqSync,3000);return} /* in the middle of an edit in the expenses screen */
+  try{var r=await api({action:'quick_info'});if(typeof r.active!=='boolean')return;store('quick_on',r.active?'1':'');if(!r.changed||r.changed===load('quick_seen'))return;store('quick_seen',r.changed);
+    dirty.cal=true;if($('v-cal').classList.contains('on'))loadCal();flushExp().then(expStale);homeSum.refresh();syncHist(true)}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)sqSync()});
 /* a tap on a notification: opens the right screen, after the lock and the opening animation */
 var goAt=0;
 function goTo(d){if(d.at&&d.at===goAt)return;goAt=d.at||0;

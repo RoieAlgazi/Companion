@@ -4,6 +4,8 @@ import { recurring } from "./recurring.ts";
 import { leadText, notify, reminderOf } from "./notify.ts";
 import { potSnap, potTrack, summaries } from "./summary.ts";
 import { cronAllowed } from "./push.ts";
+import { quick } from "./quick.ts";
+import { siri } from "./siri.ts";
 import { tts } from "./voice.ts";
 import { backup, backupGet, backupList, bigLoss, historyAdd, historyDelete, historyList, lastSettings, prune, snapshot } from "./store.ts";
 
@@ -494,7 +496,8 @@ const badReminder = { error: "תזכורת אפשר לקבוע מ-0 (בזמן ה
 const MONEY = new Set(["get_budget_summary", "get_period_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
 
 // ---------- tools ----------
-async function runTool(name: string, a: any, tz: string): Promise<any> {
+// `id` is given only by the quick entry: it picks the id of what is added, so it can check that it was saved and undo it
+async function runTool(name: string, a: any, tz: string, id?: string): Promise<any> {
 	try {
 		switch (name) {
 			case "get_calendar_events": {
@@ -503,7 +506,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 				return { events: ev.map(brief) };
 			}
 			case "create_calendar_event": {
-				const row: any = { user_id: USER, title: a.title, start_at: toUtcIso(a.start_at, tz), end_at: a.end_at ? toUtcIso(a.end_at, tz) : null, location: a.location ?? null, notes: a.notes ?? null };
+				const row: any = { ...(id ? { id } : {}), user_id: USER, title: a.title, start_at: toUtcIso(a.start_at, tz), end_at: a.end_at ? toUtcIso(a.end_at, tz) : null, location: a.location ?? null, notes: a.notes ?? null };
 				if (a.icon) row.icon = String(a.icon).trim();
 				const col = normColor(a.color); if (col) row.color = col;
 				const rc = normRecur(a.recurrence); if (rc) row.recur = rc;
@@ -568,7 +571,7 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 					if (!c) return { error: `קטגוריה "${a.category}" לא קיימת. הקיימות: ${m.cats.map((x: any) => x.name).join(", ")}. אפשר ליצור אותה עם create_category.` };
 					c.amount = r2(c.amount + amt);
 					pay(S, -amt, acc);
-					m.log.unshift({ id: uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now(), ...(S.wallet.on ? { acc } : {}) });
+					m.log.unshift({ id: id ?? uid(), type: "cat", catId: c.id, name: c.name, icon: c.icon, amount: amt, note: a.note ?? "", ts: Date.now(), ...(S.wallet.on ? { acc } : {}) });
 					return { ok: true, category: c.name, category_total: c.amount, ...capInfo(c), ...(c.wk ? { this_week: week(S, tz) } : {}), ...(S.wallet.on ? { account: ACC[acc] } : {}), ...moneyNow(S) };
 				});
 			}
@@ -703,6 +706,32 @@ async function runTool(name: string, a: any, tz: string): Promise<any> {
 	}
 }
 
+const toMs = (v: any) => typeof v === "string" ? Date.parse(toUtcIso(v, HOME_TZ)) : NaN;
+// ---------- quick entry: what may be done from outside the app, and the iPhone shortcut that uses it ----------
+const quickFor = (source: string) => quick({
+	r2, plain, money: homeMoney, open: openNow, charge: chargeDue,
+	local: (ms) => localParts(ms, HOME_TZ),
+	toMs,
+	state: async () => {
+		const { data, error } = await sb.from("app_state").select("state").eq("user_id", USER).maybeSingle();
+		if (error) throw new Error(error.message); // a failed read must not look like "it was not written"
+		return data?.state ?? { months: {} };
+	},
+	tool: (name, args, id) => { CUR_TZ = HOME_TZ; return runTool(name, args, HOME_TZ, id); },
+	// the same as deleting an entry in the expenses screen
+	takeBack: (id) => mutate(HOME_TZ, (S) => {
+		for (const m of Object.values(S.months) as any[]) {
+			const i = m.log.findIndex((e: any) => e.id === id);
+			if (i < 0) continue;
+			const [e] = m.log.splice(i, 1), c = m.cats.find((x: any) => x.id === e.catId);
+			if (c) { c.amount = r2(c.amount - e.amount); pay(S, e.amount, ACC[e.acc] ? e.acc : "bank"); }
+			return { ok: true, entry: e };
+		}
+		return { gone: true, unchanged: true };
+	}),
+}, source);
+const SIRI = siri({ r2, plain, addDays, local: (ms) => localParts(ms, HOME_TZ), toMs }, quickFor("siri"));
+
 function profileText(p: any) {
 	if (!p || typeof p !== "object") return "";
 	const tones: any = { friendly: "חברי וחם", pro: "מקצועי ועניני", funny: "קליל ועם קצת הומור", brief: "תמציתי מאוד, בלי חפירות" };
@@ -740,7 +769,7 @@ async function chat(messages: Msg[], now: string, tz: string, profile?: any, emi
 - הכלל החשוב ביותר: אסור לומר שפעולה בוצעה, נשלחה, נשמרה, עודכנה או נמחקה, אלא אם כלי שעושה בדיוק את זה רץ עכשיו, בתשובה להודעה האחרונה של המשתמש, והחזיר הצלחה. זה נכון גם אם המשתמש מבקש שוב משהו שכבר נעשה קודם בשיחה: קרא לכלי שוב. מה שנאמר קודם בשיחה הוא לא הוכחה שמשהו בוצע.
 - אם אין לך כלי מתאים, אמור בפשטות שאתה לא יכול לעשות את זה מהצ'אט. אם אפשר לעשות את זה באפליקציה, כתוב איפה. אם אי אפשר גם שם, אמור רק את זה, ואל תמציא מקום או דרך. מותר להציע עזרה שלא דורשת כלי, כמו לנסח טקסט, ולומר שהמשתמש יצטרך לשלוח אותו בעצמו.
 - אם כלי החזיר error, אמור שזה לא הצליח ולמה, במילים פשוטות. אם רק חלק מהפעולות הצליחו, אמור מה כן ומה לא.
-- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת, סיכומים (כל הסיכומים השבועיים והחודשיים). חוץ מהפרופיל יש מסך יומן ומסך הוצאות.
+- איפה דברים נמצאים באפליקציה: במסך הפרופיל יש כרטיסים: הפרופיל שלי, הוצאות קבועות, התראות (הפעלה וכיבוי במכשיר), רישום מהיר ו-Siri (מפתח ומדריך לקיצור באייפון), מראה, עולמות, אישיות הבוט, קול, ברירות מחדל (תחילת שבוע, פורמט שעה, מטבע), פרטיות ונתונים (גיבוי, שחזור, ייצוא, ייבוא, מה הבוט זוכר, מחיקת היסטוריית שיחות), צ'אט וחיבור לשרת, סיכומים (כל הסיכומים השבועיים והחודשיים). חוץ מהפרופיל יש מסך יומן ומסך הוצאות.
 - מחיקת אירוע, מחיקת נושא נפרד לצמיתות, מחיקת הוצאה קבועה ואיפוס חודש: שאל קודם אישור מפורש, וקרא לכלי עם confirmed=true רק אחרי שהמשתמש אישר בהודעה נפרדת.
 - "להוריד X מקטגוריה" = add_expense עם סכום שלילי.
 - נושאים נפרדים מהתקציב (כמו פוקר) לא נספרים בהוצאות. רווח/הפסד שלהם נרשמים עם log_separate. אפשר ליצור, להסתיר ולהחזיר נושאים כאלה.
@@ -824,6 +853,8 @@ Deno.serve(async (req) => {
 		try { return await cronAllowed(req) ? json(await NOTIFY.tick()) : json({ error: "unauthorized" }, 401); }
 		catch (e) { console.error("notify", e); return json({ error: "failed" }, 500); }
 	}
+	// the shortcut: its key never reaches anything below
+	if (req.headers.has("x-orion-key")) return await SIRI.handle(req);
 	if (!authorized(req)) return json({ error: "unauthorized" }, 401);
 	try {
 		const body = await req.json();
@@ -850,6 +881,10 @@ Deno.serve(async (req) => {
 		}
 		if (/^notify_/.test(body.action ?? "")) {
 			const r = await NOTIFY.action(body);
+			return json(r, r.error ? 400 : 200);
+		}
+		if (/^quick_/.test(body.action ?? "")) {
+			const r = await SIRI.action(body);
 			return json(r, r.error ? 400 : 200);
 		}
 		if (body.action === "home_summary") return json(await homeSummary());

@@ -42,6 +42,9 @@ export async function historyDelete(before: unknown) {
 	const t = new Date(String(before)).toISOString();
 	fail((await sb.from("chat_messages").upsert({ id: "wipe-" + t, user_id: USER, t, role: "wipe" }, { onConflict: "id", ignoreDuplicates: true })).error);
 	fail((await sb.from("chat_messages").delete().eq("user_id", USER).lte("t", t).neq("id", "wipe-" + t)).error);
+	// the shortcut keeps the last sentences for a day. The ids stay, so an undo still works
+	const q = await sb.from("quick_requests").update({ said: "", reply: null, ask: null }).eq("user_id", USER).eq("status", "done").lte("at", t);
+	if (q.error) console.error("quick wipe", q.error.message);
 	return { deleted: true, wiped_at: await wipedAt() };
 }
 
