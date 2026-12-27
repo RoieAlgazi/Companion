@@ -1583,7 +1583,7 @@ window.themeThumbs=function(){var a=document.querySelectorAll('.pk');for(var i=0
 /* ---- the settings: a list, and a screen for every row. pg is the open screen, null is the list ---- */
 var pg=null,pgY=0,TONES=[['friendly','חברי'],['pro','מקצועי'],['funny','הומוריסטי'],['brief','תמציתי']];
 var ACN={world:'העולם',purple:'סגול',blue:'כחול',teal:'טורקיז',pink:'ורוד',orange:'כתום',green:'ירוק'};
-var PI_={rec:'<path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>',sum:'<path d="M5 20v-7M12 20V4M19 20V9.5"/>',
+var PI_={inn:'<path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',rec:'<path d="m17 2 4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3"/>',sum:'<path d="M5 20v-7M12 20V4M19 20V9.5"/>',
 look:'<path d="M12 2a10 10 0 0 0 0 20c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.56-2.5 5.56-5.55C22 6 17.5 2 12 2z"/><g fill="currentColor"><circle cx="7" cy="11.5" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="8" r="1"/></g>',
 worlds:'<circle cx="12" cy="12" r="5.6"/><path d="M16.2 8.2c2.9-1.3 5.3-1.7 5.8-.8.8 1.3-3.1 4.7-8.6 7.5s-10.6 4-11.4 2.7c-.5-.9 1.2-2.9 4.2-5"/>',
 tone:'<path d="M3 4h18v13H9l-4 4v-4H3z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',voice:'<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/>',
@@ -1595,6 +1595,7 @@ var PG={
 name:{t:'השם שלי',d:function(){var c=card();lab(c,'איך הבוט יקרא לך?');
   var n=mk('input');n.type='text';n.maxLength=30;n.placeholder='השם שלך';n.value=P.name;n.autocomplete='off';n.dir='auto';n.oninput=function(){P.name=n.value.trim();saveP();applyName()};c.appendChild(n);
   hint(c,'השם מופיע במסך הבית והבוט יפנה אליך בו.');}},
+inn:{t:'כסף שנכנס',d:function(){var c=card();hint(c,'מה עושים עם כסף שאינו משכורת: דמי כיס, עבודה מזדמנת, מתנה או כל דבר אחר.');var b=mk('div');b.id='innBox';c.appendChild(b);innDraw();innLoad()}},
 rec:{t:'הוצאות קבועות',s:function(){if(!stK.rec||!rec)return null;var n=rec.items.filter(function(x){return x.active}).length;return['',n?n===1?'אחת פעילה':n+' פעילות':'אין פעילות']},d:function(){var c=card();hint(c,'תשלומים שנרשמים לבד כל חודש, ביום שלהם.');
   var rb=mk('div');rb.id='recBox';c.appendChild(rb);btn(c,'＋ הוצאה קבועה',function(){if(rec)recEdit();else{toast('רגע, הרשימה עוד נטענת.');recRun()}});recDraw();fresh('rec',recRun);}},
 sum:{t:'סיכומים'},
@@ -1617,7 +1618,7 @@ voice:{t:'קול',d:function(){var c=card();lab(c,'קול הבוט');var sel=mk(
   btn(c,'🔊 נסה את הקול',function(){elUnlock();speak((P.name?P.name+', ':'')+'שלום, אני '+botName()+'. ככה אני נשמע.',function(){},true)});
   hint(c,'הקול של ElevenLabs יורד מהמכסה בחשבון שלך. אם הוא לא זמין, הבוט עובר לבד לקול של האייפון.');}},
 nt:{t:'התראות',s:function(){if(!srvSet())return null;if(ntWhy())return['w',window.Notification&&Notification.permission==='denied'?'חסומות':'כבויות'];return!stK.nt||!nt?null:nt.active?['g','פועלות']:['w','כבויות']},d:function(){var c=card();var nb=mk('div');nb.id='ntBox';c.appendChild(nb);ntDraw();fresh('nt',ntLoad);}},
-sq:{t:'רישום מהיר ו-Siri',s:function(){return!stK.sq||!sq?null:sq.active?['g','פעיל']:['','לא פעיל']},d:function(){var c=card();hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "אימון מחר בשש בערב", "תזכיר לי לקנות חלב", "מה המשימות שלי להיום?".');
+sq:{t:'רישום מהיר ו-Siri',s:function(){return!stK.sq||!sq?null:sq.active?['g','פעיל']:['','לא פעיל']},d:function(){var c=card();hint(c,'אומרים משפט לטלפון, וזה נרשם בלי לפתוח את האפליקציה. למשל: "קפה 14 שקלים", "קיבלתי 200 שקל דמי כיס", "אימון מחר בשש בערב", "תזכיר לי לקנות חלב", "מה המשימות שלי להיום?".');
   var qb=mk('div');qb.id='sqBox';c.appendChild(qb);sqDraw();fresh('sq',sqLoad);}},
 cl:{t:'Claude',s:function(){return!stK.cl||!cl?null:cl.connected?['g','מחובר']:Date.parse(cl.window_until||0)>Date.now()?['','מחכה לחיבור']:['','לא מחובר']},d:function(){var c=card();hint(c,'Claude יכול לקרוא את היומן, המשימות והתקציב, ולהוסיף הוצאות, אירועים ומשימות. הוא לא יכול למחוק, לערוך או לשנות הגדרות.');
   var kb=mk('div');kb.id='clBox';c.appendChild(kb);clDraw();fresh('cl',clLoad);}},
@@ -1640,7 +1641,7 @@ srv:{t:'צ\'אט וחיבור לשרת',d:function(){var c=card();
   function fld(id,label,type,val,ph){var l=mk('label','pl',label);l.htmlFor=id;c.appendChild(l);var f=mk('input','ltr');f.id=id;f.type=type;f.value=val;f.autocomplete='off';if(ph)f.placeholder=ph;c.appendChild(f);return f}
   var fu=fld('url','כתובת הפונקציה','text',load('fn_url'),'https://xxxx.supabase.co/functions/v1/app'),fs=fld('secret','סיסמת האפליקציה (APP_SECRET)','password',load('fn_secret'));
   btn(c,'שמור חיבור',function(){store('fn_url',fu.value.trim());store('fn_secret',fs.value.trim());dirty={cal:true,exp:true};toast('החיבור נשמר');homeSum.refresh();connected()},'main');}}};
-var PGR=[['כסף',['rec','sum']],['מראה ואישיות',['look','worlds','tone','voice']],['התראות וחיבורים',['nt','sq','cl']],['כללי',['defs','priv','srv']]];
+var PGR=[['כסף',['inn','rec','sum']],['מראה ואישיות',['look','worlds','tone','voice']],['התראות וחיבורים',['nt','sq','cl']],['כללי',['defs','priv','srv']]];
 function look(){
   var c=card('צבע ראשי');hint(c,'"העולם" משתנה לבד כשמחליפים עולם');c.lastChild.style.cssText='font-size:15px;margin:0';c.firstChild.style.margin='2px 0 4px';
   var sw=mk('div','sws2');sw.setAttribute('role','radiogroup');sw.setAttribute('aria-label','צבע ראשי');Object.keys(ACN).forEach(function(k){var b=mk('button'),i=mk('i'),f=mk('b');b.type='button';b.setAttribute('role','radio');b.dataset.k=k;
@@ -1720,6 +1721,26 @@ function drawMem(items){var box=$('memList');box.textContent='';
       try{var x=await api({action:'mem_delete',index:i});drawMem(x.items||[])}catch(e){toast('שגיאה: '+e.message)}};
     r.appendChild(sp);r.appendChild(b);box.appendChild(r)})}
 $('memClose').onclick=function(){$('memDlg').close()};
+
+/* money that came in: two switches. The server keeps them with the expenses, and says what a change would do before it is done */
+var inn=null,innErr='';
+async function innLoad(){try{if(!srvSet())throw new Error('צריך קודם לחבר את השרת. בפרופיל: "צ\'אט וחיבור לשרת".');await flushExp();var r=await api({action:'money_in_settings'});if(!r.after)throw new Error('השרת עוד לא תומך בזה');inn=r;innErr=''}catch(e){inn=null;innErr=e.message}innDraw()}
+function innDraw(){var box=$('innBox');if(!box)return;box.textContent='';if(!inn){box.appendChild(mk('div','ph',innErr||'טוען…'));return}
+  [['budget','לחשב בתקציב','הכסף מגדיל את מה שנשאר להוציא החודש'],['save','לחלק לחיסכון','חלק מהכסף עובר לקופות, לפי תוכנית החיסכון']].forEach(function(x){var on=inn.after[x[0]],r=mk('div','pt'),t=mk('span'),b=mk('button','sw2'+(on?' on':''));t.appendChild(mk('span','',x[1]));var h=mk('div','ph',x[2]);h.style.margin='2px 0 0';t.appendChild(h);
+    b.type='button';b.setAttribute('role','switch');b.setAttribute('aria-checked',on);b.setAttribute('aria-label',x[1]);b.onclick=function(){innAsk(x,!on,b)};r.appendChild(t);r.appendChild(b);box.appendChild(r)});
+  box.appendChild(mk('div','ph','גם כשהמתגים כבויים, הכסף נוסף ליתרה ומופיע ברשימה. שינוי חל מהחודש הנוכחי, וחודשים קודמים לא משתנים.'))}
+async function innAsk(x,on,b){var ch={},r;ch[x[0]]=on;b.disabled=true;
+  try{await flushExp();r=await api(Object.assign({action:'money_in_settings'},ch))}catch(e){toast('לא הצלחתי לבדוק מה ישתנה: '+e.message);b.disabled=false;return}
+  b.disabled=false;var d=dlg('innDlg'),row=mk('div','row'),err=mk('div','err'),no=mk('button','','ביטול'),ok=mk('button','primary',on?'להדליק':'לכבות'),n=0;
+  function line(k,a,z){if(a===z)return;n++;var l=mk('div','sR'),t=mk('span','',k),v=mk('b');t.dir='auto';t.style.textAlign='right';v.appendChild(mk('span','',a));v.appendChild(mk('span','',' ← '));v.appendChild(mk('span','',z));l.appendChild(t);l.appendChild(v);d.appendChild(l)}
+  d.appendChild(mk('h2','',(on?'להדליק':'לכבות')+' "'+x[1]+'"?'));d.appendChild(mk('div','ph','מה ישתנה ב'+recMon(r.month)+':'));
+  function lf(s){return s.left===null?'—':sumY(s.left)}line('נשאר החודש',lf(r.before),lf(r.after));
+  r.after.pots.forEach(function(p,i){line(p.name,sumY(r.before.pots[i].saved),sumY(p.saved))});
+  if(!n)d.appendChild(mk('div','','שום סכום לא ישתנה עכשיו. השינוי יחול על כסף שייכנס מהיום.'));
+  if(r.low.length)d.appendChild(mk('div','err','⚠ שים לב: '+r.low.map(function(p){return p.name}).join(', ')+' תרד מתחת לאפס.'));
+  d.appendChild(mk('div','ph','היתרה וחודשים קודמים לא משתנים.'));err.setAttribute('role','alert');d.appendChild(err);no.type=ok.type='button';no.onclick=function(){d.close()};
+  ok.onclick=async function(){ok.disabled=true;try{inn=await api(Object.assign({action:'money_in_settings',apply:true,low_ok:true},ch));innDraw();expStale();homeSum.refresh();d.close();toast('נשמר')}catch(e){err.textContent=e.message;ok.disabled=false}};
+  row.appendChild(no);row.appendChild(ok);d.appendChild(row);d.showModal()}
 
 /* recurring expenses: the server writes what is due, the phone only asks it to check and shows the list */
 var rec=null,recT=null,recMsg='',RACC=[['bank','בנק'],['bit','ביט'],['cash','מזומן']];
@@ -1804,7 +1825,7 @@ function sumDraw(r){var y=body.scrollTop;body.textContent='';if(sumAt==='list')s
 function sumRow(c,ic,name,note,val,cls){var r=mk('div','sR'),t=mk('span'),n=mk('span','',name);n.dir='auto';n.style.display='block';n.style.textAlign='right';r.appendChild(mk('i','',ic||''));t.appendChild(n);
   [].concat(note||[]).forEach(function(x){t.appendChild(typeof x==='string'?mk('small','',x):x)});r.appendChild(t);if(val!=null)r.appendChild(mk('b',cls||'',val));c.appendChild(r);return r}
 function sumList(r){hint(body,'איך עברו השבוע והחודש: כמה יצא, מה נשאר ומה השתנה.');body.lastChild.style.cssText='margin:2px 14px 12px;font-size:15px;color:var(--ink)';
-  function line(c,x){var b=sumRow(c,x.kind==='month'?'🗓':'📆',sumName(x),x.kind==='month'?(x.left===null?'בלי משכורת':x.left<0?'יצא יותר ממה שנכנס: '+sumY(-x.left):'נשארו '+sumY(x.left)):(x.top?'הכי הרבה: \u2068'+x.top.name+'\u2069':'בלי הוצאות'),sumY(x.kind==='month'?x.out:x.spent)),k=mk('button','sR sBtn');
+  function line(c,x){var b=sumRow(c,x.kind==='month'?'🗓':'📆',sumName(x),x.kind==='month'?(x.left===null?'עוד לא נכנס כסף':x.left<0?'יצא יותר ממה שנכנס: '+sumY(-x.left):'נשארו '+sumY(x.left)):(x.top?'הכי הרבה: \u2068'+x.top.name+'\u2069':'בלי הוצאות'),sumY(x.kind==='month'?x.out:x.spent)),k=mk('button','sR sBtn');
     k.type='button';while(b.firstChild)k.appendChild(b.firstChild);if(b.previousSibling&&b.previousSibling.className==='ph')k.style.borderTop='0';b.replaceWith(k);k.onclick=function(){sumOpen({kind:x.kind,period:x.period})}}
   var c;if(r.now.length){c=card('עד עכשיו');r.now.forEach(function(x){line(c,x)})}
   [['month','חודשים שהסתיימו'],['week','שבועות שהסתיימו']].forEach(function(g){var l=r.items.filter(function(x){return x.kind===g[0]});if(!l.length)return;c=card(g[1]);var box=c,n=0;
@@ -1819,7 +1840,7 @@ function sumWeek(r){var c=sumTop(r),p=r.pace,m=new Date(2026,+p.month.slice(5)-1
   if(!r.spent&&!r.top)hint(c,'לא נרשמו הוצאות.');
   if(r.fixed)hint(c,'מתוכן '+sumY(r.fixed)+' הוצאות קבועות.');
   if(r.top)sumRow(c,r.top.icon,r.top.name,'הקטגוריה הגדולה השבוע',sumY(r.top.amount));
-  c=card('הקצב לתקציב של '+m);var t=mk('div','',p.kind==='none'?'אין משכורת לחודש הזה, אז אין תקציב להשוות אליו.':p.kind==='over'?'⚠ מעל התקציב החודשי ב-'+sumY(p.amount):p.kind==='fast'?'⚠ הקצב קצת מהיר':p.days?'✓ הקצב מתאים לתקציב':'✓ החודש נגמר בתוך התקציב');
+  c=card('הקצב לתקציב של '+m);var t=mk('div','',p.kind==='none'?'עוד לא נכנס כסף בחודש הזה, אז אין תקציב להשוות אליו.':p.kind==='over'?'⚠ מעל התקציב החודשי ב-'+sumY(p.amount):p.kind==='fast'?'⚠ הקצב קצת מהיר':p.days?'✓ הקצב מתאים לתקציב':'✓ החודש נגמר בתוך התקציב');
   t.style.fontWeight='700';if(p.kind==='over'||p.kind==='fast')t.className='ovr';c.appendChild(t);
   hint(c,p.kind==='none'?'הוצאות החודש: '+sumY(p.spent)+'.':p.kind==='over'?'אחרי חיסכון והוצאות קבועות.':p.days?(p.days===1?'נשארו '+sumY(p.per_day)+' ליום האחרון של החודש.':'נשארו בערך '+sumY(p.per_day)+' ליום, ל-'+p.days+' הימים שנשארו.')+' בתכנון: '+sumY(p.planned_per_day)+' ליום.':'נשארו '+sumY(p.left)+'.');
   if(r.tasks_done){c=card('משימות');c.appendChild(mk('div','','✓ '+(r.tasks_done===1?'בוצעה משימה אחת':'בוצעו '+r.tasks_done+' משימות')+(r.so_far?' עד עכשיו.':'.'))).style.padding='2px 0 6px'}
@@ -1827,8 +1848,9 @@ function sumWeek(r){var c=sumTop(r),p=r.pace,m=new Date(2026,+p.month.slice(5)-1
 function sumMonth(r){var c=sumTop(r),neg=r.left!==null&&r.left<0,f,l;
   /* 1. the bottom line */
   c.appendChild(mk('div','sLab',r.left===null?'סך ההוצאות':neg?'יצא יותר ממה שנכנס':'נשאר'));c.appendChild(mk('b','sHero'+(neg?' ovr':''),sumY(r.left===null?r.out:Math.abs(r.left))));
-  f=mk('div','sTri');[['נכנס',r.in===null?'לא הוזן':sumY(r.in)],['יצא',sumY(r.out)],['נחסך',sumY(r.saved)]].forEach(function(x){var d=mk('div');d.appendChild(mk('span','',x[0]));d.appendChild(mk('b','',x[1]));f.appendChild(d)});c.appendChild(f);
-  if(r.in===null)hint(c,'לא הוזנה משכורת לחודש הזה, אז אי אפשר לדעת כמה נשאר.');else if(!r.salary_received)hint(c,'המשכורת עוד לא סומנה כהתקבלה.');
+  f=mk('div','sTri');[['נכנס',r.in===null?'—':sumY(r.in)],['יצא',sumY(r.out)],['נחסך',sumY(r.saved)]].forEach(function(x){var d=mk('div');d.appendChild(mk('span','',x[0]));d.appendChild(mk('b','',x[1]));f.appendChild(d)});c.appendChild(f);
+  if(r.in===null&&!r.in_apart)hint(c,'לא נרשם כסף שנכנס בחודש הזה, אז מוצג רק כמה יצא.');if(r.came&&r.came.length>1)hint(c,'נכנס: '+r.came.map(function(x){return '\u2068'+x.name+'\u2069 '+sumY(x.amount)}).join(', ')+'.');
+  if(r.in_apart)hint(c,sumY(r.in_apart)+' נכנסו ולא נספרים בתקציב, לפי ההגדרות.');if(r.salary_waits)hint(c,'המשכורת, '+sumY(r.salary_waits)+', עוד לא נכנסה ולכן לא נספרת.');if(r.saved_aside)hint(c,r.saved_aside>0?'בנחסך יש '+sumY(r.saved_aside)+' שלא ירדו ממה שנשאר, כמו הפקדה ביד.':sumY(-r.saved_aside)+' נמשכו מהקופות ולא נוספו למה שנשאר.');
   l=[r.plan?sumY(r.plan)+' לחיסכון':'',r.wait?sumY(r.wait)+' של הוצאות קבועות שעוד לא ירדו':''].filter(Boolean);if(l.length&&r.in!==null)hint(c,'אחרי '+l.join(' ו-')+'.');
   /* 2. savings */
   if(r.pots){c=card('חיסכון');if(!r.pots.some(function(p){return p.added}))hint(c,'לא נרשמו הפקדות החודש.');r.pots.forEach(function(p){sumRow(c,p.icon,p.name,p.goal?(p.missing?'חסרים '+sumY(p.missing)+' ליעד של '+sumY(p.goal):'היעד של '+sumY(p.goal)+' הושג 🎉'):'יש בקופה '+sumY(p.have),p.added?sumY(p.added,true):null)})}
@@ -1846,7 +1868,7 @@ function sumMonth(r){var c=sumTop(r),neg=r.left!==null&&r.left<0,f,l;
     [['מה עלה',k.up,'↑ '],['מה ירד',k.down,'↓ ']].forEach(function(g){if(!g[1].length)return;c.appendChild(mk('div','sSub',g[0]));g[1].slice(0,5).forEach(function(x){sumRow(c,x.icon,x.name,'מ-'+sumY(x.was)+' ל-'+sumY(x.now),g[2]+sumY(Math.abs(x.diff)))});if(g[1].length>5)hint(c,'ועוד '+(g[1].length-5)+' שינויים קטנים יותר.')})}
   /* 5. exceptional expenses */
   if(r.odd.length||r.choices.length){c=card('הוצאות חריגות');
-    if(!r.odd.length)hint(c,r.in===null?'בלי משכורת אי אפשר לזהות חריגות לבד, אבל אפשר לסמן.':'לא זוהו הוצאות חריגות החודש.');
+    if(!r.odd.length)hint(c,r.in===null?'כשעוד לא נכנס כסף לא מזוהות חריגות לבד, אבל אפשר לסמן.':'לא זוהו הוצאות חריגות החודש.');
     r.odd.forEach(function(x){var w=sumRow(c,x.icon,x.name,x.whole?'כל הקטגוריה':x.note||'הוצאה אחת',sumY(x.amount));if(r.kept)return;var b=mk('button','sX','לא חריגה');b.type='button';b.onclick=function(){sumMark(r,[[x.id,false]],b)};w.appendChild(b)});
     if(r.odd.length){f=mk('div','sTri');f.style.gridTemplateColumns='1fr 1fr';[['סך הכול איתן',r.out],['סך הכול בלעדיהן',r.regular_out]].forEach(function(x){var d=mk('div');d.appendChild(mk('span','',x[0]));d.appendChild(mk('b','',sumY(x[1])));f.appendChild(d)});c.appendChild(f);
       if(r.regular_left!==null)hint(c,r.regular_left<0?'גם בלעדיהן יצאו '+sumY(-r.regular_left)+' יותר ממה שנכנס.':'בלעדיהן היו נשארים '+sumY(r.regular_left)+'.')}
@@ -2115,7 +2137,7 @@ function srDraw(keep){var box=$('srRes'),y=box.scrollTop;box.classList.toggle('o
   if(!n)srMsg('לא נמצאו תוצאות',srRange()||sr.kinds.length?'אפשר לנסות מילה אחרת, או להסיר חלק מהסינון.':'אפשר לנסות מילה אחרת או קצרה יותר.');else $('srSay').textContent=n===1?'תוצאה אחת':n+' תוצאות';
   box.scrollTop=keep?y:0}
 function srGroup(k,g){var c=mk('div','srG glass'),h=mk('h3','srH',k[1]);h.appendChild(mk('span','',g.count===1?'תוצאה אחת':g.count.toLocaleString('he-IL')+' תוצאות'));c.appendChild(h);
-  if(k[0]==='expense'){if(g.count>g.separate)h.appendChild(mk('em','','סה״כ '+sumY(g.total)));if(g.separate)c.appendChild(mk('div','srN',g.count>g.separate?'הסכום לא כולל נושאים נפרדים מהתקציב.':'נושא נפרד מהתקציב, לא נספר כהוצאה.'))}
+  if(k[0]==='expense'){var gi=g.income||0,ge=g.count-g.separate-gi;if(ge>0)h.appendChild(mk('em','','סה״כ '+sumY(g.total)));if(gi)c.appendChild(mk('div','srN','כסף שנכנס: '+sumY(g.income_total)+(ge>0?', לא נכלל בסכום ההוצאות.':'.')));if(g.separate)c.appendChild(mk('div','srN',ge>0?'הסכום לא כולל נושאים נפרדים מהתקציב.':'נושא נפרד מהתקציב, לא נספר כהוצאה.'))}
   (g.many||[]).forEach(function(x){c.appendChild(mk('div','srN','"'+x.title+'" חוזר '+x.total.toLocaleString('he-IL')+' פעמים בתאריכים האלה. מוצגות '+x.shown+' הקרובות להיום.'))});
   g.items.forEach(function(x){c.appendChild(srRow(k[0],x))});
   var left=g.count-g.items.length;if(left>0){var b=mk('button','srO','הצג עוד ('+left.toLocaleString('he-IL')+')');b.type='button';b.onclick=function(){b.disabled=true;sr.show[k[0]]=g.items.length+20;srRun(0,true)};c.appendChild(b)}
@@ -2125,13 +2147,13 @@ function srRow(k,x){var b=mk('button','srI'),s=mk('span'),t=mk('b'),i='💬',L=[
   function sub(y){var e=mk('small');if(typeof y==='string')e.textContent=y;else srMark(e,y);s.appendChild(e)}
   if(k==='event'){i=x.icon||icon(x.title.t);srMark(t,x.title);s.appendChild(t);sub(srWhen(x)+(x.recur?x.ended?' · ↻ הסתיים, זו הפעם האחרונה':srRange()?' · ↻ חוזר':' · ↻ הפעם הקרובה':''));if(x.place)sub(x.place);if(x.note)sub(x.note)}
   else if(k==='task'){i=x.icon||(x.done_at?'✅':'▫️');srMark(t,x.title);s.appendChild(t);sub(x.done_at?'בוצעה · '+srDay(ilDay(x.done_at)):(x.late?'באיחור · ':'פתוחה · ')+(x.due?srDay(x.due):'בלי תאריך')+(x.repeats?' · ↻':''));if(x.note)sub(x.note)}
-  else if(k==='expense'){i=x.icon||'💳';srMark(t,x.name);s.appendChild(t);var c=mk('small');if(x.cat.t!==x.name.t){srMark(c,x.cat);L.push('')}if(x.separate)L.push('נושא נפרד');L.push(srDay(x.date));if(x.account)L.push(x.account);c.appendChild(document.createTextNode(L.join(' · ')));c.dir='rtl';s.appendChild(c)}
+  else if(k==='expense'){i=x.icon||'💳';srMark(t,x.name);s.appendChild(t);var c=mk('small');if(x.cat.t!==x.name.t){srMark(c,x.cat);L.push('')}if(x.separate)L.push('נושא נפרד');if(x.income)L.push('כסף שנכנס');L.push(x.date?srDay(x.date):recMon(x.month));if(x.account)L.push(x.account);c.appendChild(document.createTextNode(L.join(' · ')));c.dir='rtl';s.appendChild(c)}
   else{t.className='long';srMark(t,x.text);s.appendChild(t);sub((x.role==='user'?'כתבת':botName()+' ענה')+' · '+srDay(x.date)+' ב-'+tkHour(x.ms))}
-  var ic=mk('i','',i);ic.setAttribute('aria-hidden','true');b.appendChild(ic);b.appendChild(s);if(k==='expense'){var a=mk('em');if(x.hit)a.appendChild(mk('mark','',sumY(x.amount,x.separate)));else a.textContent=sumY(x.amount,x.separate);b.appendChild(a)}
+  var ic=mk('i','',i);ic.setAttribute('aria-hidden','true');b.appendChild(ic);b.appendChild(s);if(k==='expense'){var a=mk('em');if(x.hit)a.appendChild(mk('mark','',sumY(x.amount,x.separate||x.income)));else a.textContent=sumY(x.amount,x.separate||x.income);b.appendChild(a)}
   b.onclick=function(){srTap(k,x,b)};return b}
 /* ---- a tap: the thing itself, as it is now ---- */
 async function srTap(k,x,b){var me=sr;if(me.busy)return;me.busy=true;b.classList.add('go');$('srQ').blur();
-  try{var r=await api({action:'search_open',kind:k,id:x.id,occ:x.occ||undefined,month:x.month,wiped:load('chat_wipe')||undefined});if(sr!==me)return;
+  try{var r=await api({action:'search_open',kind:k,id:x.id,occ:x.occ||undefined,month:x.month,income:x.income||undefined,wiped:load('chat_wipe')||undefined});if(sr!==me)return;
     if(r.gone){toast(r.series?'הפעם הזאת של האירוע כבר לא ביומן.':{event:'האירוע כבר נמחק.',task:'המשימה כבר נמחקה.',expense:'ההוצאה כבר נמחקה.',chat:'ההודעה כבר נמחקה.'}[k]);searchBack()}
     else if(k==='event')openDay(new Date(r.event.start_at),{id:x.id,occ:r.event.occ_date||undefined,ev:r.event,first:true});
     else if(k==='task'){if(!tk||r.task.done_at)await tkLoad();if(sr!==me)return;if(!tk)throw new Error('המשימות לא נטענו');if(r.task.done_at)tkDone(r.task);else tkEdit(r.task);srAfter($(r.task.done_at?'tkOld':'tkDlg'))}
@@ -2142,9 +2164,9 @@ async function srTap(k,x,b){var me=sr;if(me.busy)return;me.busy=true;b.classList
 function srAfter(d){d.addEventListener('close',function(){searchBack()},{once:true})}
 function srExp(x){var d=dlg('srExp'),row=mk('div','row'),a=mk('button','','סגור'),b=mk('button','primary','למסך ההוצאות'),when=new Date(x.ts),now=ilDay(Date.now()).slice(0,7);
   function line(k,v){var r=mk('div','sR'),n=mk('span','',k),y=mk('b','',v);n.style.color='var(--mu)';y.dir='auto';y.style.cssText='white-space:normal;overflow-wrap:anywhere;flex:0 1 auto;text-align:left;font-weight:600';r.appendChild(n);r.appendChild(y);d.appendChild(r)}
-  var h=mk('h2','',(x.icon?x.icon+' ':'')+x.name.t);h.style.overflowWrap='anywhere';h.dir='auto';h.style.textAlign='right';d.appendChild(h);d.appendChild(mk('div','srA',sumY(x.amount,x.separate)));
-  line(x.separate?'נושא נפרד':'קטגוריה',x.cat.t);line('נרשם',srDays(x.date,x.date)+' ב-'+tkHour(when));line('שולם',x.account||'לא נרשם');if(x.recurring)line('סוג','הוצאה קבועה');line('חודש',recMon(x.month));
-  if(x.separate)d.appendChild(mk('div','ph','לא נספר בהוצאות של התקציב.'));if(x.month!==now)d.appendChild(mk('div','ph','במסך ההוצאות בוחרים את החודש '+recMon(x.month)+' ברשימה שלמעלה.'));
+  var h=mk('h2','',(x.icon?x.icon+' ':'')+x.name.t);h.style.overflowWrap='anywhere';h.dir='auto';h.style.textAlign='right';d.appendChild(h);d.appendChild(mk('div','srA',sumY(x.amount,x.separate||x.income)));
+  if(x.income){line('סוג',x.cat.t);line('נכנס',x.date?srDays(x.date,x.date):'בלי תאריך');line('לאן',x.account||'לא נרשם')}else{line(x.separate?'נושא נפרד':'קטגוריה',x.cat.t);line('נרשם',srDays(x.date,x.date)+' ב-'+tkHour(when));line('שולם',x.account||'לא נרשם')}if(x.recurring)line('סוג','הוצאה קבועה');line('חודש',recMon(x.month));
+  if(x.separate)d.appendChild(mk('div','ph','לא נספר בהוצאות של התקציב.'));if(x.income)d.appendChild(mk('div','ph','כסף שנכנס. עורכים ומוחקים אותו במסך ההוצאות.'));if(x.month!==now)d.appendChild(mk('div','ph','במסך ההוצאות בוחרים את החודש '+recMon(x.month)+' ברשימה שלמעלה.'));
   a.type=b.type='button';a.onclick=function(){d.close()};b.onclick=function(){closeSearch();d.close();navTo('exp')};row.appendChild(a);row.appendChild(b);d.appendChild(row);srAfter(d);d.showModal()}
 /* the talk around a message, from old to new */
 function srTalk(id,r){var d=dlg('srTalk'),box=mk('div','srL'),row=mk('div','row'),x=mk('button','primary','סגור'),n={older:30,newer:30};

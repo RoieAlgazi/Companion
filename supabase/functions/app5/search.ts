@@ -3,6 +3,7 @@
 // index.ts gives this file the Israel clock and the rule of the repeating events. A date range is by days in Israel, with its first and last day.
 // deno-lint-ignore-file no-explicit-any
 import { sb } from "./config.ts";
+import { KINDS as MONEY_KINDS, listIn } from "./money.js";
 import { wipedAt } from "./store.ts";
 import type { Task, Tasks } from "./tasks.ts";
 import { taskRows } from "./tasks.ts";
@@ -248,8 +249,24 @@ export function search(h: Helpers) {
 		}
 		return out;
 	}
+	// money that came in is found together with the expenses, and is never added to what was spent.
+	// A salary from before has no date: it is shown with its month, and a search by dates does not find it
+	const incomeItem = (month: string, e: any, m?: Match) => ({
+		id: e.id, month, name: text(e.name, m?.marks.note), cat: text(MONEY_KINDS[e.kind][0], m?.marks.cat), amount: e.amount, hit: !!m?.marks.amount,
+		ts: e.date ? h.at(e.date, "12:00") : 0, date: e.date, account: ACC[e.acc] ?? null, icon: MONEY_KINDS[e.kind][1], separate: false, recurring: false, income: true,
+	});
+	const cameIn = async () => (Object.entries((await h.state())?.months ?? {}) as [string, any][]).flatMap(([month, m]) => listIn(m).filter((e: any) => e.came).map((e: any) => ({ month, e })));
+	async function income(q: Query, r: Range): Promise<Hit[]> {
+		const out: Hit[] = [];
+		for (const { month, e } of await cameIn()) {
+			if (e.date ? r.from && e.date < r.from || r.to && e.date > r.to : !wide(r)) continue;
+			const m = match(q, [{ name: "note", text: e.name, weight: 5 }, { name: "cat", text: MONEY_KINDS[e.kind][0], weight: 3 }], e.amount);
+			if (m) out.push({ score: m.score, ms: h.at(e.date ?? month + "-01", "12:00"), item: incomeItem(month, e, m) });
+		}
+		return out;
+	}
 	// topics that are apart from the budget (poker) are found, but never added to the money that was spent
-	const sum = (l: any[]) => h.r2(l.filter((x) => !x.separate).reduce((a, x) => a + x.amount, 0));
+	const sum = (l: any[]) => h.r2(l.filter((x) => !x.separate && !x.income).reduce((a, x) => a + x.amount, 0));
 
 	// ---------- chats ----------
 	async function chat(q: Query, r: Range, wiped?: any, before = Infinity): Promise<Hit[]> {
@@ -277,7 +294,7 @@ export function search(h: Helpers) {
 			if (none) groups[k] = { count: 0, items: [] };
 			else if (k === "event") { const x = await events(q, r, now); groups.event = { ...top(k, x.hits), many: x.many }; }
 			else if (k === "task") groups.task = top(k, await tasks(q, r));
-			else if (k === "expense") { const l = await expenses(q, r); groups.expense = { ...top(k, l), total: sum(l.map((x) => x.item)), separate: l.filter((x) => x.item.separate).length }; }
+			else if (k === "expense") { const inn = await income(q, r), l = [...await expenses(q, r), ...inn]; groups.expense = { ...top(k, l), total: sum(l.map((x) => x.item)), separate: l.filter((x) => x.item.separate).length, income: inn.length, income_total: h.r2(inn.reduce((a, x) => a + x.item.amount, 0)) }; }
 			else { const x = top(k, await chat(q, r, b.wiped)); groups.chat = { ...x, items: x.items.map((i) => ({ ...i, date: dateOf(i.ms) })) }; }
 		}));
 		return { today: today(now), groups };
@@ -296,6 +313,10 @@ export function search(h: Helpers) {
 		if (b.kind === "task") {
 			const t = await h.tasks.get(b.id);
 			return t ? { task: h.tasks.view(t) } : { gone: true };
+		}
+		if (b.kind === "expense" && b.income === true) {
+			const x = (await cameIn()).find((x) => x.month === b.month && x.e.id === b.id);
+			return x ? { expense: incomeItem(x.month, x.e) } : { gone: true };
 		}
 		if (b.kind === "expense") {
 			const x = (await log()).find((x) => x.month === b.month && String(x.e.id) === String(b.id));
@@ -376,6 +397,11 @@ export function search(h: Helpers) {
 					by_category: group((e) => clip(e.cat.t, 40)).slice(0, 12), ...(l.length > 1 ? { items: l.slice(0, 12).map(view) } : {}), ...(x.similar ? { similar } : {}),
 				};
 				if (apart.length) out.separate_topics = { note: "נושא נפרד מהתקציב, לא נכלל ב-total של ההוצאות", count: apart.length, balance: h.r2(apart.reduce((p, e) => p + e.amount, 0)), last: view(apart[0]) };
+				const y = await any((q) => income(q, r), (e) => e.item.month + e.item.id), came = sort(y.l, now).map((e) => e.item).sort((p, q) => (q.date ?? "").localeCompare(p.date ?? ""));
+				if (came.length) out.money_that_came_in = {
+					note: "כסף שנכנס, לא הוצאה. לא נכלל ב-total של ההוצאות", count: came.length, total: h.r2(came.reduce((p, e) => p + e.amount, 0)),
+					items: came.slice(0, 12).map((e) => ({ name: clip(e.name.t, 80), kind: e.cat.t, amount: e.amount, date: e.date ? dayText(e.date) : `לא ידוע, בחודש ${MONTHS[+e.month.slice(5) - 1]} ${e.month.slice(0, 4)}`, ...(e.account ? { account: e.account } : {}) })), ...(y.similar ? { similar } : {}),
+				};
 			} else {
 				const x = await any((q) => chat(q, r, undefined, now - 3 * 60000), (m) => m.item.id); // without the question itself
 				if (!x.l.length) return;
