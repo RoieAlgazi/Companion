@@ -597,6 +597,15 @@ body.prof-open #toast{z-index:45}
 .pt select,#profScr .pt input{width:auto!important;min-width:112px;flex:none}.ntS{display:flex;gap:9px;align-items:center;font-weight:600;padding:4px 0}.ntS i{width:9px;height:9px;border-radius:50%;background:#2f9e55;flex:none}.ntB{display:flex;align-items:center;gap:8px;min-height:46px}.ntB>span{flex:1;min-width:0;white-space:nowrap;font-size:15px}.ntP{position:relative;z-index:1;display:inline-block;margin:0 5px;padding:.2em .5em;border-radius:9px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.16);color:var(--pud);font-weight:700;line-height:1.3;box-shadow:0 2px 6px -2px rgba(var(--pr,124,92,240),.6);transition:opacity .2s}.ntP::after{content:'';position:absolute;top:50%;left:50%;width:max(100%,46px);height:46px;transform:translate(-50%,-50%)}.ntP.off{opacity:.45}.ntQ{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.ntQ button{min-width:0;min-height:46px}.ntS.no i{background:rgba(var(--pr,124,92,240),.4)}
 .ovr{color:#b3261e}html[data-th=dark] .ovr{color:#ff8a80}html[data-pal=dune] .ovr,html[data-pal=system] .ovr,html[data-pal=neptune] .ovr{color:#ffc2ba}
 .sqK{padding:12px;margin:8px 0;border-radius:16px;border:1.5px solid var(--pu);background:rgba(var(--pr,124,92,240),.1)}.sqK code,.sqC code{display:block;font:600 14px/1.45 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.sqK code{margin-top:6px}
+/* the video fits in the screen without scrolling: 9:16, and never higher than what is left under the title */
+.vdB{position:relative;margin:0 auto;border-radius:24px;overflow:hidden;background:#07060f;aspect-ratio:9/16;--h:calc(100vh - 140px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));width:min(100%,calc(var(--h)*.5625));box-shadow:0 14px 30px -12px rgba(0,0,0,.55)}
+@supports(height:100dvh){.vdB{--h:calc(100dvh - 140px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}}
+.vdB video,.vdC{position:absolute;inset:0;width:100%;height:100%;display:block}.vdB video{object-fit:contain}
+.vdC{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px;color:#fff;background:#07060f url(orion-ad.jpg) center/cover}.vdC[hidden]{display:none}
+.vdC i{display:grid;place-items:center;width:min(84px,30%);aspect-ratio:1;border-radius:50%;background:rgba(10,8,28,.62);border:2px solid rgba(255,255,255,.9);box-shadow:0 6px 22px rgba(0,0,0,.5)}.vdC i svg{width:45%;height:45%;fill:#fff;stroke:#fff;stroke-width:1.5;stroke-linejoin:round;margin-left:6px}
+.vdC.wait i svg{display:none}.vdC.wait i::after{content:'';width:36px;height:36px;border-radius:50%;border:4px solid rgba(255,255,255,.3);border-top-color:#fff;animation:vdS .9s linear infinite}@keyframes vdS{to{transform:rotate(360deg)}}
+.vdC.bad{background:linear-gradient(rgba(7,6,15,.8),rgba(7,6,15,.8)),url(orion-ad.jpg) center/cover}.vdC b{font-size:18px;text-align:center}.vdC u{text-decoration:none;font-weight:700;padding:12px 26px;border-radius:14px;background:#fff;color:#17143a}
+.vdN{margin-top:10px;font-size:14px;line-height:20px;text-align:center;color:var(--ink)}
 .sqG{margin:10px 0 4px;padding:0;list-style:none;counter-reset:sq}.sqG li{position:relative;padding:12px 0}.sqG li+li{border-top:1px solid rgba(var(--pr,124,92,240),.18)}ol.sqG li{counter-increment:sq;padding-inline-start:36px}ol.sqG li::before{content:counter(sq);position:absolute;inset-inline-start:0;top:11px;width:25px;height:25px;border-radius:50%;background:var(--b1);color:var(--on);font-size:14px;font-weight:700;display:grid;place-items:center}
 .sqH{font-weight:700}.sqH .sqEn{font-weight:500}.sqT{font-size:15px;line-height:1.55;margin-top:5px}.sqEn{font-size:.88em;color:var(--mu);white-space:nowrap}.sqC{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 12px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12)}.sqC>span{flex:1;min-width:0}.sqC small{display:block;font-size:12px;color:var(--mu)}.sqC code[dir=ltr]{text-align:left}.sqC code.no{font:500 14px/1.4 inherit;color:var(--mu);user-select:auto}.sqC button{flex:none;min-width:82px;min-height:40px;padding:6px 10px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.45);font-size:14px;font-weight:700}
 .sqKV{display:grid;grid-template-columns:1fr 1.5fr;gap:8px;margin-top:8px;direction:ltr}.sqKV>div{min-width:0;display:flex;flex-direction:column;gap:6px;padding:9px 10px;border-radius:14px;background:rgba(var(--pr,124,92,240),.12);text-align:left}.sqKV small{font-size:13px;color:var(--mu)}.sqKV small b{color:var(--ink);font-size:15px}.sqKV code{flex:1;font:600 14px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.sqKV code.he{font-family:inherit;direction:rtl}.sqKV button{min-height:40px;border-radius:12px;border:1px solid rgba(var(--pr,124,92,240),.45);font-size:14px;font-weight:700}
@@ -1589,6 +1598,7 @@ worlds:'<circle cx="12" cy="12" r="5.6"/><path d="M16.2 8.2c2.9-1.3 5.3-1.7 5.8-
 tone:'<path d="M3 4h18v13H9l-4 4v-4H3z"/><path d="M8 10.5h.01M12 10.5h.01M16 10.5h.01"/>',voice:'<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15 9a4.5 4.5 0 0 1 0 6M18 6a8.5 8.5 0 0 1 0 12"/>',
 nt:'<path d="M5.5 17v-6a6.5 6.5 0 0 1 13 0v6M3.5 17h17M10.5 20.5h3"/>',sq:I.mic,cl:'<path d="M9 2v5M15 2v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/>',
 defs:'<path d="M3 7h9.5M18 7h3M3 17h3M11.5 17H21"/><circle cx="15.2" cy="7" r="2.5"/><circle cx="8.8" cy="17" r="2.5"/>',priv:'<path d="M12 2.5 20 5.5v6c0 5-3.4 8.3-8 10-4.6-1.7-8-5-8-10v-6z"/><path d="m8.5 12 2.5 2.5 4.5-4.5"/>',
+meet:'<rect x="2.5" y="4.5" width="19" height="15" rx="3.5"/><path d="m10 8.8 5.2 3.2-5.2 3.2z" fill="currentColor"/>',
 srv:'<rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7.5 7h.01M7.5 17h.01"/>'};
 /* title, what the row says about its state now, and what the screen shows */
 var PG={
@@ -1622,6 +1632,7 @@ sq:{t:'רישום מהיר ו-Siri',s:function(){return!stK.sq||!sq?null:sq.acti
   var qb=mk('div');qb.id='sqBox';c.appendChild(qb);sqDraw();fresh('sq',sqLoad);}},
 cl:{t:'Claude',s:function(){return!stK.cl||!cl?null:cl.connected?['g','מחובר']:Date.parse(cl.window_until||0)>Date.now()?['','מחכה לחיבור']:['','לא מחובר']},d:function(){var c=card();hint(c,'Claude יכול לקרוא את היומן, המשימות והתקציב, ולהוסיף הוצאות, אירועים ומשימות. הוא לא יכול למחוק, לערוך או לשנות הגדרות.');
   var kb=mk('div');kb.id='clBox';c.appendChild(kb);clDraw();fresh('cl',clLoad);}},
+meet:{t:'הכירו את Orion',d:meet},
 defs:{t:'שבוע, שעה ומטבע',d:function(){var c=card();lab(c,'תחילת שבוע');seg(c,'week',[[0,'ראשון'],[1,'שני'],[6,'שבת']],function(){dirty.cal=true});
   lab(c,'פורמט שעה');seg(c,'h24',[[true,'24 שעות'],[false,'AM / PM']]);
   lab(c,'סמל מטבע בהוצאות');seg(c,'cur',[['₪','₪'],['$','$'],['€','€'],['£','£']],function(){dirty.exp=true;if($('v-exp').classList.contains('on'))loadExp()});}},
@@ -1641,7 +1652,7 @@ srv:{t:'צ\'אט וחיבור לשרת',d:function(){var c=card();
   function fld(id,label,type,val,ph){var l=mk('label','pl',label);l.htmlFor=id;c.appendChild(l);var f=mk('input','ltr');f.id=id;f.type=type;f.value=val;f.autocomplete='off';if(ph)f.placeholder=ph;c.appendChild(f);return f}
   var fu=fld('url','כתובת הפונקציה','text',load('fn_url'),'https://xxxx.supabase.co/functions/v1/app'),fs=fld('secret','סיסמת האפליקציה (APP_SECRET)','password',load('fn_secret'));
   btn(c,'שמור חיבור',function(){store('fn_url',fu.value.trim());store('fn_secret',fs.value.trim());dirty={cal:true,exp:true};toast('החיבור נשמר');homeSum.refresh();connected()},'main');}}};
-var PGR=[['כסף',['inn','rec','sum']],['מראה ואישיות',['look','worlds','tone','voice']],['התראות וחיבורים',['nt','sq','cl']],['כללי',['defs','priv','srv']]];
+var PGR=[['כסף',['inn','rec','sum']],['מראה ואישיות',['look','worlds','tone','voice']],['התראות וחיבורים',['nt','sq','cl']],['כללי',['meet','defs','priv','srv']]];
 function look(){
   var c=card('צבע ראשי');hint(c,'"העולם" משתנה לבד כשמחליפים עולם');c.lastChild.style.cssText='font-size:15px;margin:0';c.firstChild.style.margin='2px 0 4px';
   var sw=mk('div','sws2');sw.setAttribute('role','radiogroup');sw.setAttribute('aria-label','צבע ראשי');Object.keys(ACN).forEach(function(k){var b=mk('button'),i=mk('i'),f=mk('b');b.type='button';b.setAttribute('role','radio');b.dataset.k=k;
@@ -1664,6 +1675,30 @@ function look(){
   preview(pv);
   c=card('מסך הבית');tog(c,'digest','תקציר במסך הבית',function(){homeSum.refresh()});
 }
+/* the video about Orion. Nothing of it is loaded before the tap, and leaving the screen or the app stops it */
+var vidOff=null;
+function vidStop(){if(vidOff){var f=vidOff;vidOff=null;f()}}
+function meet(){
+  var box=mk('div','vdB'),v=null,c=mk('button','vdC'),at=0,tm=0;c.type='button';c.onclick=play;box.appendChild(c);body.appendChild(box);body.appendChild(mk('div','vdN','הנתונים בסרטון מומצאים'));cover('');
+  function cover(k){c.hidden=false;c.className='vdC '+k;c.textContent='';c.disabled=k==='wait';c.setAttribute('aria-label',k==='wait'?'הסרטון נטען':k==='bad'?'לא הצלחתי לטעון את הסרטון. נסה שוב':'הפעלת הסרטון');
+    if(k==='bad'){c.appendChild(mk('b','','לא הצלחתי לטעון את הסרטון'));c.appendChild(mk('u','','נסה שוב'))}else c.appendChild(mk('i')).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.2v15.6L19 12z"/></svg>'}
+  function drop(){clearTimeout(tm);var x=v;v=null;if(!x)return;x.pause();x.removeAttribute('src');x.load();x.remove()}
+  function fail(){if(!v)return;at=v.currentTime||at;var fs=document.fullscreenElement===v;try{if(fs)document.exitFullscreen();else if(v.webkitDisplayingFullscreen)v.webkitExitFullscreen()}catch(e){}drop();cover('bad')}
+  /* a connection that died does not always say so: no new data for 20 seconds while waiting is a failure too */
+  function watch(){clearTimeout(tm);tm=setTimeout(fail,20000)}
+  function play(){
+    if(conv||convBusy)endConv();if(listening)stopListening();hush();
+    drop();var x=v=mk('video'),wait=true;x.playsInline=true;x.setAttribute('playsinline','');x.setAttribute('webkit-playsinline','');x.preload='auto';x.setAttribute('aria-label','הסרטון על Orion');
+    function on(n,f){x.addEventListener(n,function(){if(v===x)f()})}
+    function open(){wait=false;clearTimeout(tm);c.hidden=true;x.controls=true}
+    on('playing',open);on('error',fail);on('waiting',watch);on('progress',function(){if(wait||x.readyState<3&&!x.paused)watch()});on('timeupdate',function(){if(!wait)clearTimeout(tm)});
+    on('pause',function(){clearTimeout(tm);if(wait&&!document.hidden)open()});
+    if(at)on('loadedmetadata',function(){if(at<x.duration-1)x.currentTime=at;at=0});
+    cover('wait');box.insertBefore(x,c);watch();x.src='orion-ad.mp4';
+    var p=x.play();if(p)p.catch(function(e){if(v===x&&wait&&e.name==='NotAllowedError')open()})}
+  function away(){if(document.hidden&&v){if(c.hidden)v.pause();else{drop();cover('')}}}
+  document.addEventListener('visibilitychange',away);
+  vidOff=function(){document.removeEventListener('visibilitychange',away);drop()}}
 /* what the server said about each row. A state that is not known now is not shown */
 var stK={},stAt={},clPoll=null;
 function srvSet(){return!!(load('fn_url')&&load('fn_secret'))}
@@ -1692,17 +1727,17 @@ function list(){
       r.onclick=function(){if(k==='sum')sumOpen('list');else openPage(k)};d.appendChild(r)})});
   stDraw();profFace();setTimeout(profFace,700);setTimeout(profFace,2500)}
 /* draws the open screen again, in the same place */
-function build(){if(sumAt){sumLoad();return}var y=body.scrollTop;cancelAnimationFrame(pvRaf);sumHead(pg&&PG[pg].t);body.textContent='';if(pg)PG[pg].d();else{list();clWait()}body.scrollTop=y}
+function build(){vidStop();if(sumAt){sumLoad();return}var y=body.scrollTop;cancelAnimationFrame(pvRaf);sumHead(pg&&PG[pg].t);body.textContent='';if(pg)PG[pg].d();else{list();clWait()}body.scrollTop=y}
 function openPage(k){if(listOn())pgY=body.scrollTop;sumAt=null;pg=k;body.textContent='';build();body.scrollTop=0;pgFocus($('pTitle'))}
 function pgFocus(e){if(e)try{e.focus({preventScroll:true})}catch(x){}}
 /* back to the list, to the same place in it */
 function toList(){var k=sumAt?'sum':pg;if(document.activeElement&&body.contains(document.activeElement))document.activeElement.blur();pg=null;sumAt=null;body.textContent='';build();body.scrollTop=pgY;pgFocus(body.querySelector('[data-p='+k+']'));stLoad()}
 window.openProfile=function(k){pg=null;sumAt=null;pgY=0;document.body.classList.add('prof-open');$('profScr').classList.add('on');body.textContent='';if(k)openPage(k);else{build();stLoad()}};
-window.closeProfile=function(){sumAt=null;pg=null;cancelAnimationFrame(pvRaf);clearTimeout(clPoll);$('profScr').classList.remove('on');document.body.classList.remove('prof-open')};
+window.closeProfile=function(){vidStop();sumAt=null;pg=null;cancelAnimationFrame(pvRaf);clearTimeout(clPoll);$('profScr').classList.remove('on');document.body.classList.remove('prof-open')};
 $('pBack').onclick=function(){sumBack()};
 /* a swipe to the side goes back too, from the screens inside the list */
 (function(){var s=null,e=$('profScr');function set(x,o){body.style.transform=x?'translateX('+x+'px)':'';body.style.opacity=o}
-  e.addEventListener('touchstart',function(v){var t=v.touches[0];s=null;if(v.touches.length!==1||!pg&&!sumAt||v.target.closest('input[type=range]')||v.target===document.activeElement||String(getSelection()))return;s={x:t.clientX,y:t.clientY,t:Date.now(),dx:0,on:false}},{passive:true});
+  e.addEventListener('touchstart',function(v){var t=v.touches[0];s=null;if(v.touches.length!==1||!pg&&!sumAt||v.target.closest('input[type=range],video')||v.target===document.activeElement||String(getSelection()))return;s={x:t.clientX,y:t.clientY,t:Date.now(),dx:0,on:false}},{passive:true});
   e.addEventListener('touchmove',function(v){if(!s)return;var t=v.touches[0],dx=t.clientX-s.x,dy=t.clientY-s.y;if(v.touches.length>1){set(0,'');s=null;return}
     if(!s.on){if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){s=null;return}if(Math.abs(dx)<14||Math.abs(dx)<Math.abs(dy)*1.3)return;s.on=true}
     if(v.cancelable)v.preventDefault();s.dx=dx;set(dx,String(Math.max(.25,1-Math.abs(dx)/innerWidth)))},{passive:false});
@@ -1813,7 +1848,7 @@ function sumName(x){if(x.kind==='month')return recMon(x.period);var a=x.from,b=x
   return (a.slice(0,7)===b.slice(0,7)?+a.slice(8)+'–'+sumD(b):sumD(a)+' – '+sumD(b))+y}
 function sumHead(t){$('pTitle').textContent=t||'פרופיל והגדרות'}
 var sumLast=null,sumTop0=0,sumN={};
-function sumOpen(v,back){if(!$('profScr').classList.contains('on'))pgY=0;else if(listOn())pgY=body.scrollTop;if(sumAt==='list'&&v!=='list')sumTop0=body.scrollTop;else if(!back&&v==='list'){sumN={};sumTop0=0}pg=null;sumAt=v;cancelAnimationFrame(pvRaf);document.body.classList.add('prof-open');$('profScr').classList.add('on');
+function sumOpen(v,back){vidStop();if(!$('profScr').classList.contains('on'))pgY=0;else if(listOn())pgY=body.scrollTop;if(sumAt==='list'&&v!=='list')sumTop0=body.scrollTop;else if(!back&&v==='list'){sumN={};sumTop0=0}pg=null;sumAt=v;cancelAnimationFrame(pvRaf);document.body.classList.add('prof-open');$('profScr').classList.add('on');
   sumHead(v==='list'?'סיכומים':v.kind==='month'?'סיכום חודשי':'סיכום שבועי');body.textContent='';body.scrollTop=0;pgFocus($('pTitle'));if(back&&sumLast){sumDraw(sumLast);body.scrollTop=sumTop0;sumLoad()}else sumLoad(true)}
 function sumBack(){if(!sumAt&&!pg)closeProfile();else if(!sumAt||sumAt==='list')toList();else sumOpen('list',true)}
 async function sumLoad(first){var v=sumAt,my=++sumSeq;if(!v)return;if(first)card(v==='list'?'סיכומים':'רגע').appendChild(mk('div','sLab','טוען…'));
@@ -2010,12 +2045,20 @@ function sqGuide(box){
   step('{אם|If}').t('מחפשים "אם". הפעולה מגיעה עם המילה {הוא|is}, וזה לא מתאים. לוחצים על is ומחליפים ל{מכיל|contains}. בסוף התנאי מדביקים סימן שאלה:').add(iff).c('סימן שאלה','?').t('אם נשאר is, הקיצור לא יקשיב לתשובה שלך.').t('ככה אפשר לענות: כש-Orion שואל שאלה, הקיצור מקשיב לך שוב.');
   step('{הפעלת קיצור|Run Shortcut}').t('מחפשים "הפעל", ובוחרים את הקיצור אוריון עצמו. גוררים את הפעולה בין {אם|If} לבין {אחרת|Otherwise}. מתחת לאחרת לא שמים כלום. אם אוריון עוד לא מופיע ברשימה, לוחצים {סיום|Done} ופותחים שוב את הקיצור לעריכה.');
   step('ניסיון ראשון').t('לוחצים {סיום|Done}, מפעילים את הקיצור ואומרים "בדיקה". כשהאייפון מבקש רשות, בוחרים {לאפשר תמיד|Always Allow}. אמורים לשמוע: "החיבור עובד".');
+  step('להפעיל באמירת "היי אוריון" (לא חובה)').t('צריך iOS 18 ומעלה, ושהקיצור כבר עובד.')
+    .t('באייפון: {הגדרות|Settings}, {נגישות|Accessibility}, {קיצורים קוליים|Vocal Shortcuts}.')
+    .t('לוחצים {הגדרה|Set Up}, ואז {המשך|Continue}. אם כבר יש קיצור קולי, לוחצים במקום זה {הוספת פעולה|Add Action}.')
+    .t('ברשימה בוחרים את הקיצור אוריון.')
+    .t('כותבים "היי אוריון", ואומרים את זה בקול שלוש פעמים כשהאייפון מבקש.')
+    .t('מנסים: אומרים "היי אוריון", מחכים שהטלפון יתחיל להקשיב, ואז אומרים את המשפט.')
+    .add(mk('div','ph','התשובה חלשה? מגבירים בכפתור הווליום בזמן שהיא מוקראת.'));
   box.appendChild(ol);
   hint(box,'השמות יכולים להשתנות קצת בין גרסאות של iOS. אם שם לא מופיע בדיוק ככה, בוחרים את הדומה לו.');
-  lab(box,'שלוש דרכים להפעיל');var u=mk('ul','sqG');
+  lab(box,'ארבע דרכים להפעיל');var u=mk('ul','sqG');
   [['Siri','אומרים "היי Siri", ואז "אוריון". אחרי שהטלפון מתחיל להקשיב, אומרים את המשפט.'],
    ['מסך הבית','באפליקציית קיצורים לוחצים לחיצה ארוכה על אוריון, {שיתוף|Share}, ואז {הוסף למסך הבית|Add to Home Screen}.'],
-   ['נקישה על גב הטלפון','ב{הגדרות|Settings}: {נגישות|Accessibility}, {מגע|Touch}, {הקשה אחורית|Back Tap}, {הקשה כפולה|Double Tap}, ובוחרים אוריון. עובד מאייפון 8 ומעלה.']].forEach(function(x){var li=mk('li');li.appendChild(mk('div','sqH',x[0]));li.appendChild(sqSay(mk('div','sqT'),x[1]));u.appendChild(li)});box.appendChild(u);
+   ['נקישה על גב הטלפון','ב{הגדרות|Settings}: {נגישות|Accessibility}, {מגע|Touch}, {הקשה אחורית|Back Tap}, {הקשה כפולה|Double Tap}, ובוחרים אוריון. עובד מאייפון 8 ומעלה.'],
+   ['"היי אוריון"','אומרים "היי אוריון", בלי "היי Siri". צריך להגדיר את זה פעם אחת, בשלב 9 של המדריך.']].forEach(function(x){var li=mk('li');li.appendChild(mk('div','sqH',x[0]));li.appendChild(sqSay(mk('div','sqT'),x[1]));u.appendChild(li)});box.appendChild(u);
   hint(box,'"תבטל את האחרון" מבטל את הדבר האחרון שנרשם או סומן ככה, עד חצי שעה אחורה. מחיקה, עריכה והגדרות עושים רק כאן, באפליקציה.')}
 function sqDraw(){var box=$('sqBox');if(!box)return;box.textContent='';
   if(!sq){hint(box,sqMsg||(load('fn_url')&&load('fn_secret')?'טוען…':'צריך קודם לחבר את השרת. בפרופיל: "צ\'אט וחיבור לשרת".'));return}
