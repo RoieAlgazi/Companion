@@ -101,6 +101,8 @@ export async function backup(reason: string, tz: string, settings?: unknown, cle
 		events: snap.events.length, memories: snap.memories.length, settings: !!set, tasks: snap.tasks.length,
 		// deno-lint-ignore no-explicit-any
 		expenses: Object.values(snap.state?.months ?? {}).reduce((n: number, m: any) => n + (m?.log?.length ?? 0), 0),
+		// deno-lint-ignore no-explicit-any
+		money_in: Object.values(snap.state?.months ?? {}).reduce((n: number, m: any) => n + (m?.in?.length ?? 0) + (m?.salary > 0 ? 1 : 0), 0),
 	};
 	const { data, error } = await sb.from("backups").insert({ user_id: USER, reason, day, info, data: { ...snap, ...(set ? { settings: set } : {}) } }).select("id,created_at,reason,info").single();
 	if (error?.code === "23505") return { backup: null, skipped: true }; // two opens at the same moment
@@ -127,13 +129,13 @@ export function bigLoss(old: any, now: any) {
 	// deno-lint-ignore no-explicit-any
 	for (const [k, m] of Object.entries(old?.months ?? {}) as [string, any][]) {
 		// deno-lint-ignore no-explicit-any
-		const used = (x: any) => !!(x?.log?.length || [...(x?.cats ?? []), ...(x?.seps ?? [])].some((c: any) => c.amount));
+		const used = (x: any) => !!(x?.log?.length || x?.in?.length || [...(x?.cats ?? []), ...(x?.seps ?? [])].some((c: any) => c.amount));
 		if (!used(m)) continue;
 		if (!used(next[k])) return true;
 		// deno-lint-ignore no-explicit-any
-		const ids = new Set((next[k].log ?? []).map((e: any) => e.id));
+		const ids = new Set([...(next[k].log ?? []), ...(next[k].in ?? [])].map((e: any) => e.id));
 		// deno-lint-ignore no-explicit-any
-		lost += (m.log ?? []).filter((e: any) => !ids.has(e.id)).length;
+		lost += [...(m.log ?? []), ...(m.in ?? [])].filter((e: any) => !ids.has(e.id)).length;
 	}
 	return lost > 1;
 }

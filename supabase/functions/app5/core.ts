@@ -10,11 +10,12 @@ import { claudeNews, claudeTold } from "./claude.ts";
 import { search } from "./search.ts";
 import { tasks } from "./tasks.ts";
 import { backup } from "./store.ts";
+import * as MON from "./money.js";
 
 export const USER = "me";
 
 // ---------- expenses state (same JSON the expenses tab uses) ----------
-export const r2 = (n: number) => Math.round((+n + Number.EPSILON) * 100) / 100;
+export const r2 = MON.r2;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const defCats = () => ["מזון|🛒", "תחבורה|🚗", "חשבונות|💡", "בילויים|🎉", "בריאות|💊"].map((x) => {
 	const [name, icon] = x.split("|");
@@ -33,12 +34,7 @@ function accOf(v: any): string | null {
 	return ACC[q] ? q : Object.keys(ACC).find((k) => ACC[k] === q) ?? null;
 }
 const badAcc = { error: "מקום הכסף צריך להיות bank, bit או cash" };
-function pay(S: any, d: number, acc = "bank") {
-	if (!S.wallet.on || !d) return;
-	const p = S.wallet.parts;
-	p[acc] = r2(p[acc] + d);
-	S.wallet.amount = r2(p.bank + p.bit + p.cash);
-}
+const pay = MON.pay;
 const moneyNow = (S: any) => S.wallet.on ? { total_money: S.wallet.amount, money_by_place: S.wallet.parts } : {};
 // deno-lint-ignore no-explicit-any
 export function norm(s: any) {
@@ -54,7 +50,7 @@ export function norm(s: any) {
 		m.cats = m.cats ?? [];
 	}
 	fixWallet(s.wallet);
-	return s;
+	return MON.normIn(s, monthKey(HOME_TZ));
 }
 export const monthKey = (tz: string) => new Date().toLocaleDateString("en-CA", { timeZone: tz }).slice(0, 7);
 function getMonth(S: any, key: string, past = false) {
@@ -66,39 +62,20 @@ function getMonth(S: any, key: string, past = false) {
 			n.cats = prev.cats.map((c: any) => ({ id: uid(), name: c.name, icon: c.icon, amount: 0, cap: c.cap, wk: c.wk }));
 			n.seps = prev.seps.map((x: any) => ({ id: x.id, name: x.name, icon: x.icon, amount: 0, hidden: x.hidden }));
 			n.salary = prev.salary; n.salaryName = prev.salaryName;
+			(n as any).salIn = 0; // it is expected, and counts only when it comes in
 		}
 		S.months[key] = n;
 		if (!past) S.cur = key;
 	}
 	return S.months[key];
 }
-// ---------- savings plan (same rules as expenses.html) ----------
-const planOn = (S: any, k: string) => !!(S.plan && S.pots?.length && k >= S.plan.start);
-function saveFor(S: any, sal: number) {
-	const p = S.plan;
-	if (!p || !(sal > 0)) return 0;
-	return Math.min(sal, Math.round(sal < p.thr ? p.base * sal / p.thr : p.base + (sal - p.thr) * p.pct / 100));
-}
-function splitPots(S: any, n: number) {
-	const o: Record<string, number> = {}, ps: any[] = S.pots, sum = ps.reduce((a, x) => a + (+x.share || 0), 0);
-	let left = n;
-	ps.forEach((x, i) => {
-		const v = !sum ? 0 : i === ps.length - 1 ? left : Math.min(left, Math.round(n * (+x.share || 0) / sum / 10) * 10);
-		o[x.id] = r2(v); left = r2(left - v);
-	});
-	return o;
-}
-function applySalary(S: any, k: string, sal: number, got: boolean) {
-	const m = S.months[k], t = got ? sal : 0;
-	m.salary = sal;
-	pay(S, r2(t - (m.salIn || 0)));
-	m.salIn = t;
-	if (planOn(S, k)) {
-		const w = splitPots(S, saveFor(S, t)), d = m.dep ?? {};
-		S.pots.forEach((x: any) => { x.saved = r2((x.saved || 0) + (w[x.id] || 0) - (d[x.id] || 0)); });
-		m.dep = w;
-	}
-}
+// ---------- money that came in, savings and what is left: money.js, the same file the expenses screen uses ----------
+const waitOf = (S: any, k: string) => k >= monthKey(HOME_TZ) ? REC.pending(S, k).total : 0; // in a month that is over nothing is waiting any more
+const leftOf = (S: any, k: string, wait = waitOf(S, k)) => MON.monthLeft(S, k, wait);
+const cameIn = (m: any) => MON.listIn(m).map((e: any) => ({
+	id: e.id, name: e.name, kind: MON.KINDS[e.kind][0], amount: e.amount, ...(e.came ? { date: e.date ?? "לא ידוע", ...(e.acc ? { account: ACC[e.acc] } : {}) } : { note: "עוד לא נכנסה, ולכן לא נספרת" }),
+}));
+const potsNow = (S: any) => (S.pots ?? []).map((x: any) => ({ name: x.name, saved: x.saved }));
 function week(S: any, tz: string) {
 	const m = S.months[monthKey(tz)];
 	const cs = (m?.cats ?? []).filter((c: any) => c.wk && c.cap > 0);
@@ -147,11 +124,13 @@ const find = (arr: any[], name: string) => {
 const summary = (S: any, key: string, tz: string) => {
 	const m = S.months[key];
 	if (!m) return { month: key, note: "אין נתונים לחודש הזה" };
-	const total = r2(m.cats.reduce((a: number, c: any) => a + c.amount, 0));
-	const wait = key === monthKey(tz) ? REC.pending(S, key) : null;
+	const wait = key >= monthKey(HOME_TZ) ? REC.pending(S, key) : null, x = leftOf(S, key, wait?.total ?? 0), sw = MON.flags(S, key);
 	return {
-		month: key, salary: m.salary, total_spent: total, left: r2(m.salary - total),
-		...(wait?.total ? { recurring_not_charged_yet: { total: wait.total, list: wait.list }, left_after_recurring: r2(m.salary - total - wait.total) } : {}),
+		month: key, total_spent: x.out,
+		...(x.left === null ? { no_money_came_in_yet: true } : { left_this_month: x.left }),
+		how_left_is_counted: { came_in: x.in, spent: x.out, savings: x.save, recurring_not_charged_yet: x.wait },
+		money_that_came_in: { total: x.all, list: cameIn(m), ...(x.apart ? { not_counted_in_budget: x.apart } : {}), settings: { other_money_in_budget: sw.budget, other_money_to_savings: sw.save } },
+		...(wait?.total ? { recurring_not_charged_yet: { total: wait.total, list: wait.list } } : {}),
 		categories: m.cats.map((c: any) => ({ name: c.name, amount: c.amount, ...capInfo(c) })),
 		separate_from_budget: m.seps.map((x: any) => ({ name: x.name, balance: x.amount, shown: !x.hidden })),
 		total_money: S.wallet.on ? S.wallet.amount : "לא מוגדר (לא מוצג באפליקציה)",
@@ -160,7 +139,7 @@ const summary = (S: any, key: string, tz: string) => {
 		...(S.plan && S.pots ? {
 			savings: {
 				rule: `${S.plan.base} בסיס + ${S.plan.pct}% מכל שקל מעל ${S.plan.thr}, החל מחודש ${S.plan.start}`,
-				...(planOn(S, key) ? { target_this_month: saveFor(S, m.salary), left_to_spend_after_savings: r2(m.salary - saveFor(S, m.salary) - total - (wait?.total ?? 0)), salary_received: !!m.salIn } : {}),
+				...(MON.planOn(S, key) ? { savings_this_month: x.save } : {}),
 				pots: S.pots.map((x: any) => ({ name: x.name, saved: x.saved, goal: x.goal || undefined, due: x.due || undefined, share_percent: x.share })),
 			},
 		} : {}),
@@ -211,8 +190,8 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 		else if (price && price > w.left_this_week) hit(2, `נשארו השבוע ${w.left_this_week}, והמחיר ${price}`);
 	}
 	// 3. the whole month, after savings
-	const save = planOn(S, key) ? saveFor(S, m.salary) : 0, budget = r2(m.salary - save), leftAll = r2(budget - total - wait.total);
-	if (m.salary > 0) {
+	const all = leftOf(S, key, wait.total), save = all.save, budget = r2(all.in - save), leftAll = all.left ?? 0;
+	if (all.left !== null) {
 		if (leftAll <= 0) hit(1, `סך ההוצאות החודש (${r2(total + wait.total)}${soon(wait.total)}) כבר מעל מה שתוכנן (${budget}${save ? " אחרי חיסכון" : ""})`);
 		else {
 			limits.push(leftAll);
@@ -242,7 +221,7 @@ function checkPurchase(S: any, a: any, tz: string, nowMs = Date.now()) {
 			bought_last_7_days: { times: recent.length, sum: r2(recent.reduce((x: number, y: any) => x + y.amount, 0)) },
 		},
 		...(w ? { this_week: w } : {}),
-		whole_month: { salary: m.salary || "עוד לא הוגדרה", total_spent: total, ...(wait.total ? { recurring_not_charged_yet: wait.total } : {}), ...(save ? { savings_target: save } : {}), ...(m.salary > 0 ? { left_to_spend: leftAll } : {}) },
+		whole_month: { money_that_came_in: all.in || "עוד לא נכנס כסף החודש, ולכן אין תקציב כללי להשוות אליו", total_spent: total, ...(wait.total ? { recurring_not_charged_yet: wait.total } : {}), ...(save ? { savings_target: save } : {}), ...(all.left !== null ? { left_to_spend: leftAll } : {}) },
 		...(free !== undefined ? { free_money_outside_savings: free } : {}),
 		highest_price_that_fits: max,
 		...(alt && price ? { saved_by_alternative: r2(price - alt) } : price ? { saved_by_not_buying: price } : {}),
@@ -405,10 +384,9 @@ function allDay(e: any) {
 }
 function homeMoney(S: any, today: string) {
 	const key = today.slice(0, 7), m = S.months[key];
-	const spent = r2((m?.cats ?? []).reduce((a: number, c: any) => a + (+c.amount || 0), 0));
-	if (!(m?.salary > 0)) return { kind: "spent", amount: Math.max(0, Math.round(spent)) };
 	// a recurring expense that was not charged yet this month is money that is already taken
-	const left = r2(m.salary - (planOn(S, key) ? saveFor(S, m.salary) : 0) - spent - REC.pending(S, key).total);
+	const { out, left } = leftOf(S, key, REC.pending(S, key).total);
+	if (left === null) return { kind: "spent", amount: Math.max(0, Math.round(out)) }; // nothing came in yet
 	if (left < 0) return { kind: "over", amount: Math.ceil(-left) };
 	const dim = new Date(Date.UTC(+key.slice(0, 4), +key.slice(5, 7), 0)).getUTCDate();
 	// the share of today is set by what was left in the morning, and only what is spent today comes off it.
@@ -481,7 +459,8 @@ export const SUM = summaries({
 	r2, plain, addDays, allDay, money: homeMoney, events: eventsIn, load: () => getRow(), open: openNow,
 	local: (ms) => localParts(ms, HOME_TZ),
 	at: (date, hhmm) => zoned(date, hhmm, HOME_TZ),
-	savePlan: (S, key) => planOn(S, key) ? saveFor(S, S.months[key]?.salary) : 0,
+	left: (S, key, wait) => leftOf(S, key, wait),
+	list: MON.listIn,
 	pending: (S, key) => REC.pending(S, key),
 	tasksDone: (from, to) => soft(TASKS.countDone(from, to)),
 	currency: async () => (await sb.from("notify_settings").select("settings").eq("user_id", USER).maybeSingle()).data?.settings?.cur ?? "₪",
@@ -522,7 +501,28 @@ export const NOTIFY = notify({
 const badReminder = { error: "תזכורת אפשר לקבוע מ-0 (בזמן האירוע) עד 1440 דקות (יום לפני), או -1 בלי תזכורת" };
 
 // tools that answer about money or change it: what is due is written before them
-export const MONEY = new Set(["get_budget_summary", "get_period_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring"]);
+export const MONEY = new Set(["get_budget_summary", "get_period_summary", "check_purchase", "add_expense", "set_salary", "set_wallet", "move_money", "reset_month", "manage_recurring", "manage_money_in"]);
+
+// ---------- money that came in: what is said after a change, and the two switches of the settings ----------
+const lowText = (low: any[]) => `השינוי הזה יוריד מתחת לאפס את ${low.map((x) => `${x.name} (${x.saved})`).join(", ")}. שום דבר לא השתנה. ספר למשתמש ושאל אם להמשיך, ורק אם אישר קרא שוב עם pot_below_zero_confirmed=true (ב-set_salary: confirmed=true)`;
+function inResult(before: any, S: any, k: string) {
+	const x = leftOf(S, k), was = Object.fromEntries((before.pots ?? []).map((p: any) => [p.id, p.saved]));
+	const pots = (S.pots ?? []).filter((p: any) => p.saved !== was[p.id]).map((p: any) => ({ name: p.name, change: r2(p.saved - (was[p.id] || 0)), saved: p.saved }));
+	return { month: k, came_in_this_month: x.all, ...(x.left === null ? {} : { left_this_month: x.left }), ...(x.apart ? { not_counted_in_budget: x.apart } : {}), savings_pots_changed: pots.length ? pots : "אין שינוי בקופות", ...moneyNow(S) };
+}
+// `apply` false only shows what would change. The earlier months never change
+export async function moneyInSettings(b: any): Promise<any> {
+	const k = monthKey(HOME_TZ), set = Object.fromEntries(["budget", "save"].filter((x) => typeof b[x] === "boolean").map((x) => [x, b[x]]));
+	const see = (S: any) => { const x = leftOf(S, k); return { ...MON.flags(S, k), left: x.left, spent: x.out, other: MON.otherIn(S.months[k]), pots: potsNow(S) }; };
+	const run = (S: any) => {
+		getMonth(S, k);
+		const old = structuredClone(S), before = see(S);
+		if (Object.keys(set).length) MON.setFlags(S, k, set);
+		return { month: k, before, after: see(S), low: MON.lowPots(old, S) };
+	};
+	if (b.apply !== true || !Object.keys(set).length) return run(norm(structuredClone((await getRow())?.state ?? {})));
+	return await mutate(HOME_TZ, (S) => { const r = run(S); return r.low.length && b.low_ok !== true ? { error: "אחת הקופות תרד מתחת לאפס" } : r; });
+}
 
 // ---------- tools ----------
 // `id` is given only by the quick entry: it picks the id of what is added, so it can check that it was saved and undo it
@@ -661,13 +661,65 @@ export async function runTool(name: string, a: any, tz: string, id?: string, ask
 					return { ok: true, category: c.name, cap: a.cap || "בלי תקרה", spent: c.amount };
 				});
 			case "set_salary": {
-				const sal = r2(a.amount), k = a.month || monthKey(tz);
-				if (!(sal >= 0)) return { error: "סכום לא תקין" };
-				if (!/^\d{4}-\d{2}$/.test(k)) return { error: "month צריך להיות YYYY-MM" };
+				const sal = r2(a.amount), k = a.month || monthKey(HOME_TZ), today = localParts(Date.now(), HOME_TZ).date;
+				if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(k)) return { error: "month צריך להיות YYYY-MM" };
+				const acc = a.account ? accOf(a.account) : undefined;
+				if (acc === null) return badAcc;
+				if (sal === 0) return { error: "כדי למחוק משכורת: manage_money_in עם action=delete ו-id=salary, אחרי אישור" };
 				return await mutate(tz, (S) => {
-					const m = getMonth(S, k);
-					applySalary(S, k, sal, a.received === true);
-					return { ok: true, month: k, salary: sal, received: a.received === true, saved_now: planOn(S, k) ? S.pots.map((x: any) => ({ name: x.name, added: m.dep?.[x.id] ?? 0, saved: x.saved })) : "תוכנית החיסכון עוד לא התחילה בחודש הזה", ...moneyNow(S) };
+					const m = getMonth(S, k), before = structuredClone(S);
+					// a salary from before this was written down: nobody knows if the balance already includes it
+					if (a.received === true && m.salary > 0 && m.salIn === undefined && S.wallet.on && typeof a.already_in_balance !== "boolean") return { error: `כבר רשומה משכורת של ${m.salary} לחודש הזה, ולא ידוע אם היא כבר נוספה ליתרה. שאל את המשתמש אם הסכום כבר כלול ביתרה שהוא רואה, ואז קרא שוב עם already_in_balance` };
+					const date = a.date ?? (k === today.slice(0, 7) && (m.salIn === 0 || !(m.salary > 0)) ? today : undefined);
+					const bad = MON.setSalary(S, k, { amount: sal, came: a.received === true, date, acc, inside: a.already_in_balance }, today);
+					if (bad) return { error: bad };
+					const low = MON.lowPots(before, S);
+					if (low.length && a.confirmed !== true) return { error: lowText(low) };
+					return { ok: true, salary: sal, received: a.received === true, ...inResult(before, S, k) };
+				});
+			}
+			case "manage_money_in": {
+				const today = localParts(Date.now(), HOME_TZ).date;
+				if (a.action === "list") {
+					const S = norm((await getRow())?.state ?? {}), k = a.month || today.slice(0, 7), m = S.months[k];
+					return m ? { month: k, total: leftOf(S, k).all, list: cameIn(m) } : { error: "אין נתונים לחודש הזה" };
+				}
+				const acc = a.account ? accOf(a.account) : undefined;
+				if (acc === null) return badAcc;
+				if (a.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) return { error: "date צריך להיות YYYY-MM-DD" };
+				if (a.action === "add") {
+					if (a.kind === "salary") return { error: "משכורת רושמים עם set_salary" };
+					if (!MON.KINDS[a.kind]) return { error: "לא ברור איזה כסף נכנס. שאל את המשתמש אם זו משכורת, דמי כיס, עבודה מזדמנת, מתנה או משהו אחר" };
+					return await mutate(tz, (S) => {
+						const date = a.date ?? today, k = date.slice(0, 7);
+						if (k === today.slice(0, 7)) getMonth(S, k);
+						const before = structuredClone(S), it = { id: id ?? "i" + uid(), kind: a.kind, name: a.name, amount: a.amount, date, acc: acc ?? "bank" }, bad = MON.addIn(S, it, today);
+						if (bad) return { error: bad };
+						return { ok: true, added: cameIn(S.months[k]).find((e: any) => e.id === it.id), ...inResult(before, S, k) };
+					});
+				}
+				if (a.action !== "update" && a.action !== "delete") return { error: "פעולה לא מוכרת" };
+				if (a.action === "delete" && (a.confirmed !== true || !asked.delete)) return { error: "מחיקה דורשת אישור מפורש של המשתמש. שאל אותו 'למחוק את ...?' וקרא שוב רק אחרי שאישר." };
+				return await mutate(tz, (S) => {
+					const k = a.month || today.slice(0, 7), m = S.months[k];
+					if (!m) return { error: "אין נתונים לחודש הזה" };
+					const l = MON.listIn(m), q = plain(a.find), hit = a.id ? l.filter((e: any) => e.id === a.id) : q ? l.filter((e: any) => plain(e.name).includes(q) || plain(MON.KINDS[e.kind][0]).includes(q)) : [];
+					if (hit.length !== 1) return { error: `${hit.length ? "כמה רישומים מתאימים. שאל את המשתמש איזה מהם" : "לא נמצא רישום כזה"}. הרשימה: ${JSON.stringify(cameIn(m).slice(0, 15))}` };
+					const e = hit[0], before = structuredClone(S);
+					let bad: string | undefined, to = k;
+					if (e.id === "salary") {
+						if (a.action === "update") return { error: "משכורת מעדכנים עם set_salary" };
+						bad = MON.setSalary(S, k, { amount: 0, came: false }, today);
+					} else if (a.action === "delete") bad = MON.dropIn(S, k, e.id);
+					else {
+						if (a.kind !== undefined && (!MON.KINDS[a.kind] || a.kind === "salary")) return { error: "הסוג לא מוכר" };
+						bad = MON.editIn(S, k, e.id, { kind: a.kind, name: a.name, amount: a.amount, date: a.date, acc }, today);
+						to = (a.date ?? e.date).slice(0, 7);
+					}
+					if (bad) return { error: bad };
+					const low = MON.lowPots(before, S);
+					if (low.length && a.pot_below_zero_confirmed !== true) return { error: lowText(low) };
+					return { ok: true, ...(a.action === "delete" ? { deleted: { name: e.name, amount: e.amount } } : { updated: cameIn(S.months[to]).find((x: any) => x.id === e.id) }), ...inResult(before, S, to) };
 				});
 			}
 			case "update_pot":
@@ -719,7 +771,7 @@ export async function runTool(name: string, a: any, tz: string, id?: string, ask
 					const m = S.months[month];
 					if (!m) return { error: "אין נתונים לחודש הזה" };
 					m.cats.forEach((c: any) => c.amount = 0); m.seps.forEach((x: any) => x.amount = 0); m.log = [];
-					return { ok: true, note: "החודש אופס. סך הכסף הכללי לא השתנה." };
+					return { ok: true, note: "החודש אופס. סך הכסף הכללי, הכסף שנכנס והמשכורת לא השתנו." };
 				});
 			}
 			case "add_task": case "list_tasks": case "update_task": case "complete_task": case "reopen_task": case "delete_task": return await TASKS.bot(name, a, asked, id);
@@ -752,7 +804,12 @@ export const quickFor = (source: string) => quick({
 	tool: (name, args, id) => { CUR_TZ = HOME_TZ; return runTool(name, args, HOME_TZ, id); },
 	// the same as deleting an entry in the expenses screen
 	takeBack: (id) => mutate(HOME_TZ, (S) => {
-		for (const m of Object.values(S.months) as any[]) {
+		for (const [k, m] of Object.entries(S.months) as [string, any][]) {
+			const came = (m.in ?? []).find((e: any) => e.id === id);
+			if (came) {
+				const before = structuredClone(S), bad = MON.dropIn(S, k, id);
+				return bad || MON.lowPots(before, S).length ? { error: bad ?? "pot below zero" } : { ok: true, money: came };
+			}
 			const i = m.log.findIndex((e: any) => e.id === id);
 			if (i < 0) continue;
 			const [e] = m.log.splice(i, 1), c = m.cats.find((x: any) => x.id === e.catId);

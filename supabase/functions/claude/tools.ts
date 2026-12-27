@@ -20,7 +20,7 @@ const TWICE = "רק אם המשתמש ביקש במפורש עוד רישום ז
 export const INSTRUCTIONS = `Orion הוא העוזר האישי של המשתמש: יומן, משימות והוצאות. עונים בעברית. כל התאריכים והשעות הם בשעון ישראל, והסכומים בשקלים.
 רישום: ${ONLY}
 אם חסר פרט (סכום, קטגוריה, יום, שעה), שואלים את המשתמש ולא מנחשים. אומרים שמשהו נרשם רק אם חזר saved=true, ובדיוק לפי מה שחזר. אם התשובה לא ברורה או שהייתה תקלה, אפשר לשלוח שוב בדיוק אותה קריאה: היא לא תירשם פעמיים.
-מה שאי אפשר מכאן: מחיקה, עריכה, איפוס, משכורת, תקרות, קופות, יתרות, העברות, הוצאות קבועות, קטגוריות חדשות, נושאים נפרדים, התראות והגדרות. אומרים למשתמש שאת זה עושים באפליקציה של Orion, ולא מנסים דרך אחרת. גם לשיחות ולזיכרונות של Orion אין מכאן גישה.
+מה שאי אפשר מכאן: מחיקה, עריכה, איפוס, משכורת או כסף אחר שנכנס, תקרות, קופות, יתרות, העברות, הוצאות קבועות, קטגוריות חדשות, נושאים נפרדים, התראות והגדרות. אומרים למשתמש שאת זה עושים באפליקציה של Orion, ולא מנסים דרך אחרת. גם לשיחות ולזיכרונות של Orion אין מכאן גישה.
 ${DATA}`;
 
 const answer = (o: Record<string, unknown>, isError = false): CallToolResult => ({ content: [{ type: "text", text: JSON.stringify(o) }], ...(isError ? { isError } : {}) });
@@ -32,6 +32,7 @@ const dayText = (d: string) => `יום ${DAYS[new Date(d + "T12:00:00Z").getUTCD
 const UNITS: Record<string, [string, string]> = { day: ["כל יום", "ימים"], week: ["כל שבוע", "שבועות"], month: ["כל חודש", "חודשים"] };
 function text(x: Added): string {
 	if (x.type === "expense") return `הוצאה: ${x.name}${x.note ? ` (${x.note})` : ""}, ${shekels(x.amount)}${x.account ? ` (${ACC[x.account]})` : ""}`;
+	if (x.type === "money") return `כסף שנכנס: ${x.name}, ${shekels(x.amount)}`; // never written from here
 	if (x.type === "tick") return `המשימה "${x.title}" סומנה כבוצעה${x.next ? `. הפעם הבאה: ${dayText(x.next)}` : ""}`;
 	const every = x.recur ? `, ${(x.recur as any).every > 1 ? `כל ${(x.recur as any).every} ${UNITS[x.recur.unit][1]}` : UNITS[x.recur.unit][0]}${(x.recur as any).weekdays?.length ? ` (${(x.recur as any).weekdays.map((d: number) => DAYS[d]).join(", ")})` : ""}${(x.recur as any).until ? ` עד ${dayText((x.recur as any).until)}` : ""}` : "";
 	if (x.type === "event") { const p = localParts(Date.parse(x.start_at), HOME_TZ); return `אירוע: "${x.title}", ${dayText(p.date)}${p.hhmm === "00:00" ? "" : ` בשעה ${p.hhmm}`}${every}`; }
@@ -140,10 +141,10 @@ export function server(may: { write: boolean }) {
 		earliest_time: date("HH:MM, ברירת המחדל 08:00"), latest_time: date("HH:MM, ברירת המחדל 23:00"), weekdays: z.array(z.number().int().min(0).max(6)).optional().describe("0=ראשון ... 6=שבת. ריק = כל הימים"),
 	}, async (a) => !isDate(a.from_date) || !isDate(a.to_date) || [a.earliest_time, a.latest_time].some((t) => t !== undefined && !isTime(t)) ? { error: "התאריכים צריכים להיות YYYY-MM-DD והשעות HH:MM" } : await Q.read("find_free_slots", a));
 	read("list_tasks", "קריאת המשימות", "המשימות של המשתמש.", { when: z.enum(["today", "tomorrow", "week", "late", "all", "done"]).default("all").describe("today=להיום ובאיחור, week=עד סוף השבוע ובאיחור, late=באיחור, all=כל הפתוחות, done=בוצעו ב-30 הימים האחרונים") }, (a) => Q.read("list_tasks", a));
-	read("get_budget", "מצב התקציב", "מצב התקציב בחודש: כמה הוצא, כמה נשאר, הקטגוריות והתקרות. המספרים כבר מחושבים.", { month: date("YYYY-MM. ריק = החודש הנוכחי") }, async (a) => a.month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(a.month) ? { error: "month צריך להיות YYYY-MM" } : await Q.read("get_budget_summary", a));
+	read("get_budget", "מצב התקציב", "מצב התקציב בחודש: כמה נכנס, כמה הוצא, כמה נשאר (left_this_month), הקטגוריות והתקרות. המספרים כבר מחושבים.", { month: date("YYYY-MM. ריק = החודש הנוכחי") }, async (a) => a.month && !/^20\d{2}-(0[1-9]|1[0-2])$/.test(a.month) ? { error: "month צריך להיות YYYY-MM" } : await Q.read("get_budget_summary", a));
 	read("get_summary", "סיכום שבועי או חודשי", "סיכום של שבוע (ראשון עד שבת) או של חודש. המספרים כבר מחושבים.", { kind: z.enum(["week", "month"]), period: date("לחודש YYYY-MM, לשבוע תאריך בתוך השבוע YYYY-MM-DD. ריק = התקופה הנוכחית") }, (a) => Q.read("get_period_summary", a));
 	read("check_purchase", "בדיקת קנייה", "בודק לפי התקציב אם כדאי לקנות משהו, לפני שקונים. לא רושם כלום.", { category: z.string().describe("קטגוריה קיימת מ-get_budget"), price: num("המחיר בשקלים, רק אם הוא ידוע"), alternative_price: num("כמה עולה החלופה, אם יש") }, (a) => Q.read("check_purchase", a));
-	read("search", "חיפוש באירועים, במשימות ובהוצאות", "חיפוש בכל מה ששמור, גם מהעבר. הספירות והסכומים כבר מחושבים על כל התוצאות.", {
+	read("search", "חיפוש באירועים, במשימות ובהוצאות", "חיפוש בכל מה ששמור, גם מהעבר. בהוצאות נמצא גם כסף שנכנס, בנפרד מהסכום שיצא. הספירות והסכומים כבר מחושבים על כל התוצאות.", {
 		query: date("המילים לחיפוש. ריק = כל מה שיש בתאריכים"), also: z.array(z.string()).max(6).optional().describe("עוד מילים לאותו דבר בדיוק, למשל תספורת לספר"),
 		kinds: z.array(z.enum(["event", "task", "expense"])).optional().describe("איפה לחפש. ריק = בכולם"), from_date: date("YYYY-MM-DD"), to_date: date("YYYY-MM-DD, כולל"),
 	}, (a) => Q.read("search", a));
@@ -210,7 +211,7 @@ export function server(may: { write: boolean }) {
 		}
 		if ("failed" in r) return no(r.failed === "still_there" ? "הביטול לא הצליח, והדבר עדיין רשום. אפשר לנסות שוב." : "לא הצלחתי לוודא אם זה בוטל. צריך לבדוק באפליקציה של Orion.");
 		const app = " דברים אחרים מוחקים או משנים באפליקציה של Orion.";
-		return no({ nothing: "אין דבר ש-Claude רשם ב-30 הדקות האחרונות, אז שום דבר לא בוטל.", already: "הדבר האחרון כבר בוטל. אפשר לבטל רק פעם אחת, ושום דבר נוסף לא השתנה.", kind: `הדבר האחרון ש-Claude רשם הוא ${{ expense: "הוצאה", event: "אירוע", task: "משימה", tick: "סימון של משימה" }[r.last ?? "task"]}, אז שום דבר לא בוטל.`, gone: "הדבר האחרון כבר השתנה או נמחק באפליקציה, אז שום דבר לא בוטל." }[r.refused] + app);
+		return no({ nothing: "אין דבר ש-Claude רשם ב-30 הדקות האחרונות, אז שום דבר לא בוטל.", already: "הדבר האחרון כבר בוטל. אפשר לבטל רק פעם אחת, ושום דבר נוסף לא השתנה.", kind: `הדבר האחרון ש-Claude רשם הוא ${{ expense: "הוצאה", event: "אירוע", task: "משימה", tick: "סימון של משימה", money: "כסף שנכנס" }[r.last ?? "task"]}, אז שום דבר לא בוטל.`, gone: "הדבר האחרון כבר השתנה או נמחק באפליקציה, אז שום דבר לא בוטל." }[r.refused] + app);
 	});
 	return s;
 }

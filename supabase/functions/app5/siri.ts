@@ -127,8 +127,8 @@ const TODAY = { name: "get_money_for_today", description: "כמה כסף נשא�
 const ASKING = { name: "ask_user", description: "שאלה קצרה אחת, כשחסר פרט שבלעדיו אי אפשר לרשום או לענות.", parameters: { type: "OBJECT", properties: { question: str("שאלה אחת קצרה בעברית, שמסתיימת בסימן שאלה") }, required: ["question"] } };
 const REPLY = { name: "reply", description: "התשובה הסופית לשאלה, אחרי שהנתונים הגיעו מהכלים.", parameters: { type: "OBJECT", properties: { text: str("עד שני משפטים קצרים להקראה בקול") }, required: ["text"] } };
 const PLACE: Record<string, string> = { calendar: "במסך היומן", expenses: "במסך ההוצאות", profile: "בפרופיל", other: "" };
-const APP = { name: "only_in_app", description: "בקשה שאסור לבצע מכאן: כל מחיקה, עריכה, שינוי (גם של משימה), החזרת משימה שבוצעה, איפוס, משכורת, תקרה, קופה, יתרה, העברה, הוצאה קבועה, קטגוריה חדשה, נושא נפרד כמו פוקר, החזר או הורדת סכום, הגדרות, התראות, זיכרון.", parameters: { type: "OBJECT", properties: { place: { type: "STRING", enum: Object.keys(PLACE), description: "איפה עושים את זה באפליקציה. calendar: אירועים ומשימות. expenses: הוצאות, קטגוריות, משכורת, תקרות, קופות, יתרות, איפוס חודש. profile: הוצאות קבועות, התראות, הגדרות, זיכרון" } }, required: ["place"] } };
-const UNDO = { name: "undo_last", description: "ביטול הדבר האחרון שנוסף או סומן מכאן. רק כשהמשתמש מבקש לבטל את הפעולה האחרונה, בלי לתאר משהו מסוים אחר.", parameters: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["any", "expense", "event", "task"], description: "expense, event או task רק אם המשתמש אמר הוצאה, אירוע או משימה" } } } };
+const APP = { name: "only_in_app", description: "בקשה שאסור לבצע מכאן: כל מחיקה, עריכה, שינוי (גם של משימה), החזרת משימה שבוצעה, איפוס, משכורת, תקרה, קופה, יתרה, העברה, הוצאה קבועה, קטגוריה חדשה, נושא נפרד כמו פוקר, החזר על קנייה או הורדת סכום, הגדרות, התראות, זיכרון.", parameters: { type: "OBJECT", properties: { place: { type: "STRING", enum: Object.keys(PLACE), description: "איפה עושים את זה באפליקציה. calendar: אירועים ומשימות. expenses: הוצאות, קטגוריות, משכורת, תקרות, קופות, יתרות, איפוס חודש. profile: הוצאות קבועות, התראות, הגדרות, זיכרון" } }, required: ["place"] } };
+const UNDO = { name: "undo_last", description: "ביטול הדבר האחרון שנוסף או סומן מכאן. רק כשהמשתמש מבקש לבטל את הפעולה האחרונה, בלי לתאר משהו מסוים אחר.", parameters: { type: "OBJECT", properties: { kind: { type: "STRING", enum: ["any", "expense", "money", "event", "task"], description: "expense, money, event או task רק אם המשתמש אמר הוצאה, כסף שנכנס, אירוע או משימה" } } } };
 function writeTools(cats: string[]) {
 	const e = bareTool("add_expense"), c = bareTool("create_calendar_event"), p = e.parameters.properties, q = c.parameters.properties;
 	e.description = "רישום הוצאה אחת שכבר קרתה. כמה הוצאות במשפט = קריאה נפרדת לכל אחת, באותה תשובה.";
@@ -142,7 +142,11 @@ function writeTools(cats: string[]) {
 	x.name = str("שם המשימה כמו שנאמר, בלי מילים כמו סיימתי או תסמן");
 	x.which = { type: "NUMBER", description: "רק אם שאלת איזו משימה, והמשתמש ענה לפי המקום ברשימה: 1 הראשונה, 2 השנייה" };
 	delete x.id;
-	return [e, c, t, d];
+	const m = { name: "add_money_in", description: "רישום כסף שהמשתמש כבר קיבל ואינו משכורת: דמי כיס, עבודה מזדמנת, מתנה, מכירה. לא רווח בפוקר ולא החזר על קנייה.", parameters: { type: "OBJECT", properties: {
+		amount: { type: "NUMBER", description: "הסכום בשקלים, רק כמו שנאמר" }, kind: { type: "STRING", enum: ["pocket", "job", "gift", "other", "salary", "unclear"], description: "pocket=דמי כיס, job=עבודה מזדמנת, gift=מתנה, other=משהו אחר שנאמר מה הוא, למשל מכירה. salary=נאמר שזו משכורת. unclear=לא נאמר על מה הכסף" },
+		name: str("על מה הכסף, במילה או שתיים מהמשפט"), account: p.account, date: str("YYYY-MM-DD, רק אם נאמר יום אחר מהיום"),
+	}, required: ["amount", "kind"] } } as any;
+	return [e, c, t, d, m];
 }
 const LIST = (() => { const d = bareTool("list_tasks"), w = d.parameters.properties.when; w.enum = ["today", "tomorrow", "week", "late", "all"]; w.description = w.description.replace(/, done=.*$/, ""); d.parameters.required = ["when"]; return d; })();
 const FIND = (() => { const d = bareTool("search"), k = d.parameters.properties.kinds; d.description = d.description.replace(" ושיחות קודמות", "").replace("), הוצאות", ") והוצאות").replace(', \"מתי דיברנו על החופשה?\"', ""); k.items.enum = ["event", "task", "expense"]; k.description = k.description.replace(", chat=שיחות קודמות", ""); return d; })();
@@ -157,6 +161,7 @@ ${days}
 
 מה עושים:
 - הוצאה שכבר קרתה ("קפה 14 שקלים", "תדלקתי ב-150 במזומן") = add_expense. account רק אם אמר מזומן או ביט. מספר ליד מוצר הוא הסכום.
+- כסף שנכנס ("קיבלתי 200 שקל דמי כיס", "קיבלתי 300 מתנה מסבתא במזומן", "מכרתי את הכיסא ב-150 בביט") = add_money_in. אם לא נאמר על מה הכסף ("קיבלתי 5000"), kind=unclear. משכורת: kind=salary.
 - אירוע עתידי ("אימון מחר בשש בערב") = create_calendar_event. title קצר, בלי היום והשעה.
 - דבר לעשות בלי שעה שבה הוא קורה ("תזכיר לי לקנות חלב", "תוסיף משימה לשלם ארנונה עד יום חמישי") = add_task. "תזכיר לי ב-17:00 להתקשר למוסך" = add_task עם remind_at, כי זו שעת התזכורת. דבר שקורה בשעה מסוימת (אימון, פגישה, תור) הוא create_calendar_event. אם לא ברור אם זה אירוע או משימה, שאל. במשימה לא חייבים יום או שעה, אז אל תשאל עליהם.
 - "סיימתי את...", "עשיתי את...", "תסמן ש..." על משימה = complete_task. אם נאמר מחיר, זו הוצאה.
@@ -314,7 +319,7 @@ export function siri(h: Helpers, Q: Quick) {
 			const calls: { name: string; args: any }[] = parts.filter((p) => p.functionCall).map((p) => ({ name: p.functionCall.name as string, args: p.functionCall.args ?? {} })).filter((c) => tools.some((t) => t.name === c.name));
 			const of = (...n: string[]) => calls.filter((c) => n.includes(c.name));
 			const back = (f: (name: string) => any) => { contents.push({ role: "model", parts }, { role: "user", parts: parts.filter((p) => p.functionCall).map((p) => ({ functionResponse: { name: p.functionCall.name, response: { result: f(p.functionCall.name) } } })) }); };
-			const writes = of("add_expense", "create_calendar_event", "add_task", "complete_task"), asking = of("ask_user")[0], looks = calls.filter((c) => reads.some((r) => r.name === c.name));
+			const writes = of("add_expense", "create_calendar_event", "add_task", "complete_task", "add_money_in"), asking = of("ask_user")[0], looks = calls.filter((c) => reads.some((r) => r.name === c.name));
 
 			if (calls.some((c) => c.args.answers === false)) { turns = [{ said }]; heard = said; } // what was said before does not count any more
 			if (!calls.length && parts.some((p) => p.functionCall)) { back(() => ({ error: "הכלי הזה לא זמין כאן" })); continue; }
@@ -395,6 +400,7 @@ export function siri(h: Helpers, Q: Quick) {
 	function foundText(r: any): string {
 		const out: string[] = [], day = (t: string) => t.replace(/ בשעה .*$/, "").replace(` ${h.local(Date.now()).date.slice(0, 4)}`, "");
 		if (r.expenses) out.push(`${r.expenses.count === 1 ? "מצאתי הוצאה אחת" : `מצאתי ${r.expenses.count} הוצאות`}, סך הכול ${sumText(r.expenses.total)}${r.expenses.count === 1 ? "" : ", האחרונה"} ב${day(r.expenses.last.recorded)}.`);
+		if (r.money_that_came_in) out.push(`${r.money_that_came_in.count === 1 ? "מצאתי כסף שנכנס פעם אחת" : `מצאתי כסף שנכנס ${r.money_that_came_in.count} פעמים`}, סך הכול ${sumText(r.money_that_came_in.total)}.`);
 		if (r.events) { const x = r.events.last ?? r.events.next; out.push(`${r.events.last ? "הפעם האחרונה ביומן" : "הפעם הבאה ביומן"}: ${title(x.title)}, ${day(x.when)}.`); }
 		if (r.tasks) { const n = r.tasks.open_count + r.tasks.done_count; out.push(`${n === 1 ? "מצאתי משימה אחת" : `מצאתי ${n} משימות`}: ${list(r.tasks.items.slice(0, 3).map((t: any) => title(t.title) + (t.open ? "" : " שבוצעה")))}.`); }
 		if (!out.length && r.separate_topics) out.push(`מצאתי ${r.separate_topics.count} רישומים בנושא נפרד מהתקציב, והמאזן שלהם ${sumText(r.separate_topics.balance)}.`);
@@ -408,7 +414,16 @@ export function siri(h: Helpers, Q: Quick) {
 		const out: Write[] = [], events = calls.filter((c) => c.name === "create_calendar_event").length, many = /(^| )(פעמיים|שני|שתי|שניים|שתיים|כל אחד|כל אחת|\d+)( |$)/;
 		for (const c of calls) {
 			const a = c.args;
-			if (c.name === "add_expense") {
+			if (c.name === "add_money_in") {
+				const amount = h.r2(Number(a.amount)), t = ` ${words(heard)} `, today = h.local(now).date;
+				if (a.kind === "salary" || / [והב]{0,2}(משכורת|משכורות|שכר)(י|ת)? /.test(t) && !/לא (ה)?משכורת/.test(t)) return { say: "משכורת רושמים בתוך האפליקציה, במסך ההוצאות או בצ'אט. מכאן שום דבר לא נרשם." };
+				if (!(amount > 0) || amount >= 1e7 || !amountSaid(amount, heard)) return { ask: "כמה שקלים נכנסו?" };
+				if (!["pocket", "job", "gift", "other"].includes(a.kind) || a.kind === "other" && !clip(a.name, 40)) return { ask: "זו משכורת, או כסף אחר כמו דמי כיס, עבודה או מתנה?" };
+				const date = /^\d{4}-\d{2}-\d{2}$/.test(a.date ?? "") && (DAY_SAID.test(t) || /אתמול|שלשום|לפני/.test(t)) ? a.date : today;
+				if (date > today) return { say: `אפשר לרשום רק כסף שכבר נכנס, ו${NOTHING}.` };
+				const args = { action: "add", kind: a.kind, name: clip(a.name, 40), amount, date, ...(/מזומן|קאש/.test(heard) && a.account === "cash" ? { account: "cash" } : /ביט|bit/i.test(heard) && a.account === "bit" ? { account: "bit" } : {}) };
+				if (!out.some((o) => JSON.stringify(o.args) === JSON.stringify(args))) out.push({ type: "money", args });
+			} else if (c.name === "add_expense") {
 				const about = clip(a.note, 30), cat = cats.find((x) => h.plain(x) === h.plain(a.category)), amount = h.r2(Number(a.amount));
 				if (!(amount > 0) || amount >= 1e7 || !amountSaid(amount, heard)) return { ask: about ? `כמה שקלים עלה ${about}?` : "כמה זה עלה בשקלים?" };
 				if (!cat) return { ask: about ? `לאיזו קטגוריה לרשום ${about}?` : "לאיזו קטגוריה לרשום את זה?" };
@@ -475,22 +490,24 @@ export function siri(h: Helpers, Q: Quick) {
 	function told(r: Result): { text: string; tail: string; actions: Action[] } {
 		const { actions, added, missing, unsure } = r, n = added.length;
 		if (!n) return { text: unsure && actions.length ? "לא הצלחתי לוודא אם זה נרשם. כדאי לבדוק באפליקציה לפני שאומרים שוב." : `הייתה תקלה, ו${NOTHING}. נסה שוב.`, tail: "", actions };
-		const todo = added.filter((x) => x.type === "task"), ticks = added.filter((x) => x.type === "tick"), base = n - todo.length - ticks.length;
+		const todo = added.filter((x) => x.type === "task"), ticks = added.filter((x) => x.type === "tick"), came = added.filter((x) => x.type === "money"), base = n - todo.length - ticks.length - came.length;
 		const say = (t: string) => base > 1 ? t.replace(",", "") : t, ex = added.filter((x) => x.type === "expense"), ev = added.filter((x) => x.type === "event");
 		const all = [...ex.map((x) => say(addedText(x))), ...ev.map((x, i) => (i ? "" : "ביומן ") + say(addedText(x)))], names = missing.filter(Boolean);
 		return {
 			text: [
 				base ? `${base > 1 ? "נרשמו" : "נרשם"}: ${list(all)}.` : "",
+				came.length ? `נרשם כסף שנכנס: ${list(came.map((x) => came.length > 1 ? addedText(x).replaceAll(",", "") : addedText(x)))}.` : "",
 				todo.length ? `${todo.length > 1 ? "נוספו משימות" : "נוספה משימה"}: ${list(todo.map((x) => todo.length > 1 ? addedText(x).replaceAll(",", "") : addedText(x)))}.` : "",
 				ticks.length ? `${ticks.length > 1 ? "סומנו כבוצעו" : "סומן כבוצע"}: ${list(ticks.map((x) => title(x.title)))}.` : "",
 				ticks.length === 1 && ticks[0].type === "tick" && ticks[0].next ? `הפעם הבאה ${dayText(ticks[0].next)}.` : "",
 			].filter(Boolean).join(" "), actions,
-			tail: actions.some((a) => !a.ok) ? ` ${unsure ? "לא הצלחתי לוודא אם נרשם" : "לא נרשם"}${names.length ? ": " + list(names) : " השאר"}.` : ex.length ? " " + todayOf(r.state) : "",
+			tail: actions.some((a) => !a.ok) ? ` ${unsure ? "לא הצלחתי לוודא אם נרשם" : "לא נרשם"}${names.length ? ": " + list(names) : " השאר"}.` : ex.length || came.length ? " " + todayOf(r.state) : "",
 		};
 	}
 	const title = (t: any) => spoken(clip(t, 60), 9).replace(/[.?!]+/g, " ").trim() || "אירוע";
 	function addedText(x: Added): string {
 		if (x.type === "expense") return `${title(x.name)}, ${sumText(x.amount)}${x.account === "cash" ? " במזומן" : x.account === "bit" ? " בביט" : ""}`;
+		if (x.type === "money") return `${title(x.name)}, ${sumText(x.amount)}, ${x.account === "cash" ? "במזומן" : x.account === "bit" ? "לביט" : "לבנק"}${x.date === h.local(Date.now()).date ? "" : `, ${pastDay(x.date)}`}`;
 		if (x.type === "tick") return title(x.title);
 		if (x.type === "task") {
 			const p = x.remind_at ? h.local(Date.parse(x.remind_at)) : null, r = x.recur;
@@ -500,6 +517,7 @@ export function siri(h: Helpers, Q: Quick) {
 		const p = h.local(Date.parse(x.start_at)), r = x.recur, u = r && ({ day: ["כל יום", "ימים"], week: ["כל שבוע", "שבועות"], month: ["כל חודש", "חודשים"] } as any)[r.unit];
 		return `${title(x.title)}, ${r ? `${r.every > 1 ? `כל ${r.every} ${u[1]}` : u[0]} החל מ` : ""}${dayText(p.date)}${p.hhmm === "00:00" ? "" : ` בשעה ${p.hhmm}`}`;
 	}
+	const pastDay = (date: string) => date === h.addDays(h.local(Date.now()).date, -1) ? "אתמול" : dayText(date);
 	function dayText(date: string) {
 		const d = Math.round((Date.parse(date) - Date.parse(h.local(Date.now()).date)) / 864e5);
 		return d === 0 ? "היום" : d === 1 ? "מחר" : d === 2 ? "מחרתיים" : `יום ${DAYS[weekday(date)]} ${+date.slice(8)} ב${MONTHS[+date.slice(5, 7) - 1]}`;
@@ -507,7 +525,7 @@ export function siri(h: Helpers, Q: Quick) {
 	function todayOf(state: any, full = false) {
 		const m = Q.today(state);
 		if (m.kind === "over") return `החודש עברת את התקציב ב-${sumText(m.amount)}.`;
-		if (m.kind === "spent") return `${full ? "עוד לא הוזנה משכורת לחודש הזה, אז אי אפשר לחשב כמה נשאר. " : ""}הוצאת החודש ${sumText(m.amount)}.`;
+		if (m.kind === "spent") return `${full ? "עוד לא נרשם כסף שנכנס החודש. " : ""}הוצאת החודש ${sumText(m.amount)}.`;
 		return m.amount === 0 ? "לא נשאר לך כלום להיום." : m.amount === 1 ? "נשאר לך שקל אחד להיום." : `נשארו לך ${m.amount} להיום.`;
 	}
 	async function todayText(full = false) {
@@ -525,13 +543,13 @@ export function siri(h: Helpers, Q: Quick) {
 	async function undo(id: string, kind: any, money = true): Promise<string> {
 		const r = await Q.undo(id, kind);
 		if ("undone" in r && r.undone.type === "tick") return `הסימון בוטל, והמשימה חזרה לרשימה: ${title(r.undone.title)}.`;
-		if ("undone" in r) return `בוטל: ${addedText(r.undone)}. ${money && r.undone.type === "expense" ? await todayText().catch(() => "") : ""}`.trim();
+		if ("undone" in r) return `בוטל: ${addedText(r.undone)}. ${money && (r.undone.type === "expense" || r.undone.type === "money") ? await todayText().catch(() => "") : ""}`.trim();
 		if ("failed" in r) return r.failed === "still_there" ? "הביטול לא הצליח, והדבר האחרון עדיין רשום. נסה שוב." : "לא הצלחתי לוודא אם זה בוטל. כדאי לבדוק באפליקציה.";
 		return {
 			nothing: "אין מה לבטל. מכאן אפשר לבטל רק את הדבר האחרון שנוסף בחצי השעה האחרונה.",
 			already: "הפעולה האחרונה כבר בוטלה. דברים אחרים מבטלים בתוך האפליקציה.",
 			gone: "הדבר האחרון שנוסף מכאן כבר נמחק באפליקציה, ולכן אין מה לבטל.",
-			kind: `הדבר האחרון שנוסף מכאן הוא ${r.last === "event" ? "אירוע" : r.last === "expense" ? "הוצאה" : "משימה"}, ולכן לא ביטלתי כלום.`,
+			kind: `הדבר האחרון שנוסף מכאן הוא ${r.last === "event" ? "אירוע" : r.last === "expense" ? "הוצאה" : r.last === "money" ? "כסף שנכנס" : "משימה"}, ולכן לא ביטלתי כלום.`,
 		}[r.refused];
 	}
 
