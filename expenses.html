@@ -72,6 +72,11 @@ details summary::-webkit-details-marker{display:none}
 .spl{display:flex;gap:3px;height:6px;margin-top:12px;cursor:pointer}.spl i{border-radius:4px;min-width:6px}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.seg button{min-height:46px;border-radius:12px;background:var(--bg);border:2px solid var(--bd);font-weight:600}.seg button.s{border-color:var(--ac);background:var(--ac2)}
 #ci{font-size:30px;text-align:center;min-height:60px}
+.lf .big{font-size:46px;margin-top:2px}
+.mbar{display:flex;gap:3px;height:12px;margin:14px 0 8px}.mbar i{border-radius:6px;min-width:6px}
+.c0{background:var(--ac)}.c1{background:color-mix(in srgb,var(--mu) 60%,transparent)}.c2{background:color-mix(in srgb,var(--ok) 72%,#fff)}.c3{background:color-mix(in srgb,var(--er) 55%,#fff)}
+.ln{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:15px}.ln i{width:10px;height:10px;border-radius:50%;flex:none}.ln i.c4{background:none;border:2px solid var(--mu)}.ln b{font-size:16px;white-space:nowrap}
+.lf .c0:not(.mbar i){display:inline-block;width:10px;height:10px;border-radius:50%;margin-inline-end:7px}.tot{font-size:19px;white-space:nowrap}.inb{width:100%;margin-top:12px}
 .empty{text-align:center;padding:18px 0;color:var(--mu)}
 </style>
 </head>
@@ -137,13 +142,25 @@ function undo(id){const m=M(),i=m.log.findIndex(e=>e.id===id);if(i<0)return;cons
 function toast(t){$('tm').textContent=t;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),5000)}
 $('tu').onclick=()=>{if(lastId)undo(lastId);lastId=null;$('toast').classList.remove('on')};
 
+/* DESIGN STEP: the look of "money in". The numbers come ready in v, and nothing here calculates or saves yet */
+const weekRow=wk=>wk?`<div class="wk"><div class="sp"><div class="mu">נשאר לך השבוע · ${wk.names.map(esc).join(' + ')}</div><div class="mu">${wk.byMonth?'לפי מה שנשאר בתקרה החודשית':'מתוך '+money(wk.wk)+' לשבוע'}</div></div><b class="${wk.left<0?'neg':''}">${wk.left<0?'−':''}${money(wk.left)}</b></div>`:'';
+const KINDS={salary:['משכורת','💼'],pocket:['דמי כיס','👛'],job:['עבודה מזדמנת','🛠️'],gift:['מתנה','🎁'],other:['אחר','🪙']};
+const PARTS=[['out','יצא','c1'],['save','לחיסכון','c2'],['wait','קבועות שעוד לא ירדו','c3']];
+function leftCard(v,week){const over=v.left<0,line=(c,t,n,cl='')=>`<div class="ln"><i class="${c}"></i><span class="sp">${t}</span><b class="${cl}"><bdi dir="ltr">${n}</bdi></b></div>`,ps=PARTS.filter(p=>v[p[0]]>0);
+ return `<section class="card lf"><div class="mu">${over?'חרגת החודש ב־':'<i class="c0"></i>נשאר החודש'}</div><div class="big ${over?'neg':''}">${money(v.left)}</div>
+ <div class="mbar" aria-hidden="true">${ps.map(p=>`<i class="${p[2]}" style="flex:${v[p[0]]}"></i>`).join('')}${v.left>0?`<i class="c0" style="flex:${v.left}"></i>`:''}</div>
+ <div class="lns">${line('c4','נכנס','+'+money(v.in))}${ps.map(p=>line(p[2],p[1],'−'+money(v[p[0]]))).join('')}</div>${week}</section>`}
+function inCard(v){return `<section class="card"><div class="row"><h2 class="sp">כסף שנכנס</h2><b class="tot">${money(v.in)}</b></div>
+ ${v.list.map(e=>{const k=KINDS[e.kind],acc=ACCS.find(x=>x[0]===e.acc)[1],nm=e.name||k[0];return`<button class="cat pot" data-a="edi" data-id="${e.id}"><div class="ico">${k[1]}</div><div class="sp"><div class="nm">${esc(nm)}</div><div class="mu">${[nm===k[0]?'':k[0],new Date(e.date+'T12:00').toLocaleDateString('he-IL',{day:'numeric',month:'long'}),acc].filter(Boolean).join(' · ')}</div></div><span class="am">${money(e.amount)}</span></button>`}).join('')||'<div class="empty">עוד לא נרשם כסף שנכנס החודש.</div>'}
+ <button class="btn inb" data-a="addi">＋ נכנס כסף</button></section>`}
+
 function render(){const m=M(),t=total(m),sal=m.salary,left=r2(sal-t),pct=sal>0?Math.round(t/sal*1000)/10:(t>0?100:0);
  const col=pct<60?'var(--ok)':pct<85?'var(--wa)':'var(--er)';
  const keys=Object.keys(S.months).sort().reverse(),po=planOn(S.cur),sv=po?saveFor(sal):0,capSum=r2(m.cats.reduce((a,c)=>a+(c.cap||0),0)),wk=S.cur===mkey()?week():null;
  $('app').innerHTML=`
  <header class="row"><select id="msel" aria-label="חודש">${keys.map(k=>`<option value="${k}" ${k==S.cur?'selected':''}>${mlabel(k)}</option>`).join('')}</select>
  <button class="ib" data-a="newm" aria-label="חודש חדש">＋</button><button class="ib" data-a="bg" aria-label="רקע">🎨</button><button class="ib" data-a="theme" aria-label="מצב תצוגה">${S.theme==='dark'?'🌙':S.theme==='light'?'☀️':'🌓'}</button></header>
- <section class="card"><div class="row"><div class="sp"><div class="mu">סך הוצאות החודש</div><div class="big">${money(t)}</div></div>
+ ${window.MONEY_VIEW?leftCard(window.MONEY_VIEW,weekRow(wk))+inCard(window.MONEY_VIEW):`<section class="card"><div class="row"><div class="sp"><div class="mu">סך הוצאות החודש</div><div class="big">${money(t)}</div></div>
  <button class="ib" data-a="sal" aria-label="עריכת משכורת">✏️</button></div>
  <div class="bar"><i style="width:${Math.min(100,pct)}%;background:${col}"></i></div>
  <div class="row mu"><span>ניצול תקציב</span><span class="sp"></span><b style="color:${col}">${pct}%</b></div>
@@ -151,7 +168,7 @@ function render(){const m=M(),t=total(m),sal=m.salary,left=r2(sal-t),pct=sal>0?M
  <div><span class="mu">יתרה</span><b class="${left<0?'neg':''}">${left<0?'−':''}${money(left)}</b></div>
  ${sv?`<div><span class="mu">🎯 לחיסכון</span><b>${money(sv)}</b></div><div><span class="mu">לבזבוז החודש</span><b>${money(sal-sv)}</b></div>`:''}</div>
  ${sv&&capSum>sal-sv?`<div class="mu" style="margin-top:10px">⚠️ סך התקרות (${money(capSum)}) גבוה ב־${money(capSum-sal+sv)} ממה שנשאר לבזבוז</div>`:''}
- ${wk?`<div class="wk"><div class="sp"><div class="mu">נשאר לך השבוע · ${wk.names.map(esc).join(' + ')}</div><div class="mu">${wk.byMonth?'לפי מה שנשאר בתקרה החודשית':'מתוך '+money(wk.wk)+' לשבוע'}</div></div><b class="${wk.left<0?'neg':''}">${wk.left<0?'−':''}${money(wk.left)}</b></div>`:''}</section>
+ ${weekRow(wk)}</section>`}
  <section class="card"><div class="row"><h2 class="sp">קטגוריות</h2><button class="btn g" data-a="newc">+ קטגוריה</button></div>
  ${m.cats.length?m.cats.map(c=>{const p=t>0?Math.round(c.amount/t*1000)/10:0;return`<div class="cat"><div class="ico">${c.icon}</div>
  <button class="sp" data-a="edc" data-id="${c.id}" style="text-align:start"><div class="nm">${esc(c.name)}</div>${c.cap>0?`<div class="mu">${money(c.amount)} מתוך ${money(c.cap)} · <span style="color:${capCol(c.amount,c.cap)}">${c.amount>c.cap?'חריגה של '+money(c.amount-c.cap):'נשאר '+money(c.cap-c.amount)}</span></div><div class="mini"><i style="width:${Math.max(0,Math.min(100,c.amount/c.cap*100))}%;background:${capCol(c.amount,c.cap)}"></i></div>`:`<div class="mu">${money(c.amount)} · ${p}% מההוצאות</div><div class="mini"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`}</button>
