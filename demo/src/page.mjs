@@ -38,10 +38,9 @@ window.ENGINE=import('${engineUrl}');window.ENGINE.catch(function(){});
 		.all("localStorage.", "DS.", 8)
 		.r("e.key!==EK", "e.key!==DS.prefix+EK")
 		.r("function load(k){try{", "function load(k){if(k==='fn_url'||k==='fn_secret')return'here';try{") // the "server" is on this phone
-	// the default world is the solar system, there is no Dune, and the name is always Orion
+	// the default world is the solar system, and the name is always Orion
 		.r("nm:'star',speed:1,star:'planet',bg:'lake'}", "nm:'app',speed:1,star:'system',bg:'system'}")
-		.r("return pairUp(Object.assign({},PDEF,o,{accent:accIn(o),acv:2}))", "o=Object.assign({},PDEF,o,{accent:accIn(o),acv:2,nm:'app'});if(o.star==='dune'||o.bg==='dune')o.star=o.bg='system';return o")
-		.r("['dune','חולית','dune','dune'],", "")
+		.r("return pairUp(Object.assign({},PDEF,o,{accent:accIn(o),acv:2}))", "return pairUp(Object.assign({},PDEF,o,{accent:accIn(o),acv:2,nm:'app'}))")
 		.r("  lab(c,'השם באפליקציה');seg(c,'nm',[['star','לפי הכוכב'],['app','תמיד Orion']]);\n", "")
 		.r("c=card('טקסט ושם')", "c=card('טקסט')")
 		.r("j.src='world-'+w", "j.src='../world-'+w")

@@ -93,7 +93,7 @@ window.ENGINE=import('./engine.js?v=c049bc6901');window.ENGINE.catch(function(){
 <script>
 var ACC={purple:['#6d4cf0','#8f74ff','#5a3be0'],blue:['#2f6fed','#6aa0ff','#1f55c9'],teal:['#0e9c8f','#3fd0c0','#0b7a70'],pink:['#d63b8a','#ff7ab8','#b02a6e'],orange:['#e8741a','#ffa25c','#c25c0f'],green:['#2f9e55','#5ccb8e','#23793f']};
 var PDEF={name:'',theme:'auto',accent:'world',acv:2,tsize:'m',motion:true,sound:true,digest:true,tone:'friendly',len:'normal',custom:'',voice:'',rate:1,auto:false,week:0,h24:true,cur:'₪',pin:'',pinLen:4,intro:'sound',nm:'app',speed:1,star:'system',bg:'system'};
-var P=(function(){var o={};try{o=JSON.parse(DS.getItem('prof')||'{}')}catch(e){}o=Object.assign({},PDEF,o,{accent:accIn(o),acv:2,nm:'app'});if(o.star==='dune'||o.bg==='dune')o.star=o.bg='system';return o})();
+var P=(function(){var o={};try{o=JSON.parse(DS.getItem('prof')||'{}')}catch(e){}return pairUp(Object.assign({},PDEF,o,{accent:accIn(o),acv:2,nm:'app'}))})();
 /* once: what was moved is saved right away */
 try{if(!/"acv":2/.test(DS.getItem('prof')||'"acv":2'))saveP()}catch(e){}
 /* the main colour. 'world' follows the world. Until acv 2, 'purple' meant exactly that, so an old 'purple' becomes 'world', once.
@@ -1566,7 +1566,7 @@ function btn(c,t,fn,cls){var b=mk('button','pb'+(cls?' '+cls:''),t);b.type='butt
 function arm(b,label,fn){var armed=false,old=b.textContent;b.onclick=function(){if(!armed){armed=true;b.textContent=label;b.classList.add('arm');setTimeout(function(){armed=false;b.textContent=old;b.classList.remove('arm')},4000);return}armed=false;b.textContent=old;b.classList.remove('arm');fn()}}
 var pvRaf=0;
 function preview(cv){cancelAnimationFrame(pvRaf);(function f(){if(!cv.isConnected)return;pvRaf=requestAnimationFrame(f);if($('profScr').classList.contains('on')&&window.scenePreview)scenePreview(cv)})()}
-var WL=[['system','מערכת השמש','system','system'],['mercury','חמה','mercury','mercury'],['venus','נוגה','venus','venus'],['earth','כדור הארץ','earth','earth'],['mars','מאדים','mars','mars'],['jupiter','צדק','jupiter','jupiter'],['saturn','שבתאי','saturn','saturn'],['uranus','אורנוס','uranus','uranus'],['neptune','נפטון','neptune','neptune'],['oasis','נווה','oasis','desert'],['planet','ונוס','planet','lake'],['classic','קלאסי','classic','classic']];
+var WL=[['system','מערכת השמש','system','system'],['dune','חולית','dune','dune'],['mercury','חמה','mercury','mercury'],['venus','נוגה','venus','venus'],['earth','כדור הארץ','earth','earth'],['mars','מאדים','mars','mars'],['jupiter','צדק','jupiter','jupiter'],['saturn','שבתאי','saturn','saturn'],['uranus','אורנוס','uranus','uranus'],['neptune','נפטון','neptune','neptune'],['oasis','נווה','oasis','desert'],['planet','ונוס','planet','lake'],['classic','קלאסי','classic','classic']];
 function worldNow(){return WL.filter(function(o){return P.star===o[2]&&P.bg===o[3]})[0]}
 function worlds(c){var L=WL,g=mk('div','pk wide');g.style.setProperty('--ar','150/210');
   L.forEach(function(o){var b=mk('button');b.type='button';b.dataset.w=o[0];var k=mk('canvas'),k2=mk('canvas');b.appendChild(k);b.appendChild(k2);b.appendChild(mk('span','',o[1]));b.onclick=function(){if(P.star===o[2]&&P.bg===o[3])return;P.star=o[2];P.bg=o[3];saveP();applyTheme();if(window.sceneSet)sceneSet();setTimeout(all,60)};b.__p=function(){b.className=(o[0]==='system'||o[0]==='dune'?'hero ':'')+(P.star===o[2]&&P.bg===o[3]?'on':'');try{if(o[0]==='system'||o[0]==='dune'){heroThumb(k,o[0]);return}bgThumb(k,o[3]);starThumb(k2,o[2])}catch(e){}};g.appendChild(b)});c.appendChild(g);
