@@ -2029,7 +2029,7 @@ document.addEventListener('visibilitychange',function(){if(document.hidden){hidd
 if(P.pin)lockNow();
 /* ================= only in the trial: the opening, the consent, the example, the chat with the trial's own server, export and delete ================= */
 window.DEMO=(function(){
-var SERVER='',R=DS_REAL,EX=DS_EXAMPLE,CONSENT=1;
+var SERVER='https://rwemktblwtfsygejdoqb.supabase.co/functions/v1/demo',R=DS_REAL,EX=DS_EXAMPLE,CONSENT=1;
 var OFF="הצ'אט לא זמין כרגע",ONLY=' כל השאר ממשיך לעבוד.';
 function g(k){try{return R.getItem(k)||''}catch(e){return ''}}
 function put(k,v){try{if(v==='')R.removeItem(k);else R.setItem(k,v);return true}catch(e){return false}}

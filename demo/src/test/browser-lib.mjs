@@ -32,7 +32,7 @@ export async function open(opt = {}) {
 		if (!at.startsWith(SITE)) { state.outside.push(at); return r.abort(); }
 		const f = ROOT + decodeURIComponent(at.slice(SITE.length));
 		if (!existsSync(f) || !statSync(f).isFile()) { state.missing.push(at); return r.fulfill({ status: 404, body: "" }); }
-		let b = readFileSync(f); if (f.endsWith("/demo/index.html")) b = b.toString().replace("var SERVER=''", `var SERVER='${state.fn ?? FN}'`);
+		let b = readFileSync(f); if (f.endsWith("/demo/index.html")) b = b.toString().replace(/var SERVER='[^']*'/, `var SERVER='${state.fn ?? FN}'`);
 		if (f.endsWith("/demo/index.html") && !b.includes("var SERVER='" + (state.fn ?? FN))) throw new Error("server address not set");
 		return r.fulfill({ status: 200, contentType: TYPE[f.split(".").pop()] ?? "application/octet-stream", body: b });
 	});

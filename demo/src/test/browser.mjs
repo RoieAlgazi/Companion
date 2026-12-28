@@ -97,7 +97,7 @@ await t("the messages of the day are over, a stopped code, and no code yet", asy
 });
 await t("an update: older data moves, newer data is not touched, a step that fails changes nothing", async (b) => {
 	const p = await inApp(b, { money: "7000" }); await p.waitForTimeout(400); const old = await dump(p, "orion-demo:"); await p.close();
-	const page = async (from, to) => { await b.ctx.unroute(SITE + "demo/index.html").catch(() => {}); await b.ctx.route(SITE + "demo/index.html", (r) => { let h = readFileSync(new URL("../../index.html", import.meta.url), "utf8").replace("var SERVER=''", `var SERVER='${FN}'`); for (const [i, x] of from.entries()) { if (!h.includes(x)) throw new Error("not found " + x); h = h.replace(x, () => to[i]); } return r.fulfill({ contentType: "text/html; charset=utf-8", body: h }); }); return await b.page("demo/index.html", APP); };
+	const page = async (from, to) => { await b.ctx.unroute(SITE + "demo/index.html").catch(() => {}); await b.ctx.route(SITE + "demo/index.html", (r) => { let h = readFileSync(new URL("../../index.html", import.meta.url), "utf8").replace(/var SERVER='[^']*'/, `var SERVER='${FN}'`); for (const [i, x] of from.entries()) { if (!h.includes(x)) throw new Error("not found " + x); h = h.replace(x, () => to[i]); } return r.fulfill({ contentType: "text/html; charset=utf-8", body: h }); }); return await b.page("demo/index.html", APP); };
 	const step = (s) => [["const DATA_VERSION = 1;", "	1: (d) => d,"], ["const DATA_VERSION = 2;", "	1: (d) => d, 2: " + s + ","]];
 	let w = await page(...step('() => { throw new Error("x") }')); await w.waitForTimeout(500); assert.match(await wel(w), /העדכון לא הסתיים/); assert.match(await w.locator("#wel").textContent(), /לא נמחקו/); assert.deepEqual(await dump(w, "orion-demo:"), old); await w.close();
 	w = await page(...step('(d) => ({ ...d, extra: "new" })')); await ready(w); await w.waitForTimeout(400); assert.equal(Object.values((await S(w)).months)[0].salary, 7000); assert.equal(await w.evaluate(() => DS.getItem("ver") + DS.getItem("extra")), "2new"); const two = await dump(w, "orion-demo:"); await w.close();
@@ -130,5 +130,8 @@ await t("Dune: chosen from the worlds, stays after opening again, the name is st
 	const p = await inApp(b); assert.equal(await p.evaluate(() => document.documentElement.dataset.bg), "system"); await prof(p, "worlds"); await p.click("#profScr [data-w=dune]"); await p.waitForTimeout(500); await p.reload(); await ready(p); await p.waitForTimeout(2500);
 	assert.deepEqual(await p.evaluate(() => { const o = JSON.parse(DS.getItem("prof")), d = document.documentElement.dataset; return [o.star, o.bg, d.bg, d.dune, document.querySelector(".brand").textContent]; }), ["dune", "dune", "dune", "1", "Orion"]);
 	assert.deepEqual(state.missing.filter((x) => !/desert-|lake-/.test(x)), []);
+});
+await t("the published address: the trial's own project, and never the app's", async () => {
+	const h = readFileSync(new URL("../../index.html", import.meta.url), "utf8"), a = [...h.matchAll(/https:\/\/[a-z0-9]+\.supabase\.co[^'"`\s]*/g)].map((x) => x[0]); assert.deepEqual(a, ["https://rwemktblwtfsygejdoqb.supabase.co/functions/v1/demo"]);
 });
 console.log(`${n} passed, ${bad} failed`); await pool.end(); process.exit(bad ? 1 : 0);
